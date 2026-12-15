@@ -1346,10 +1346,11 @@ document.getElementById("vistas").innerHTML = `<button data-v="red" role="tab">R
     d.partes ? "S. " + esc(d.nombre.replace(/^Sistemas\s+/i, "").replace(/^./, c => c.toUpperCase())) : "S. " + esc(d.nombre)}</button>`).join("");
 document.querySelectorAll("#vistas button").forEach(b => b.onclick = () => {
   vista = b.dataset.v; factSel = null;
-  history.replaceState(null, "", vista === "red" ? location.pathname + location.search : "#" + vista);
+  history.replaceState(null, "", "#" + vista);   // "#red" deja la red al recargar
   aplicarVista(true);
 });
 if (DETALLE.some(d => d.cod === location.hash.slice(1))) vista = location.hash.slice(1);
+else if (location.hash !== "#red" && DETALLE.some(d => d.cod === "NSVM")) vista = "NSVM";   // al abrir: sistemas consolidados
 
 const CAPAS_RED = ["ex-act", "ex-act-casing", "br", "sis-otros", ...CAPAS_SIS];
 const CAPAS_DET = ["det-hover", "det-casing", "det-tramos", "det-conf", "det-conf-n", "det-perf", "det-perf-n"];
