@@ -8,7 +8,7 @@ Cifrado: AES-GCM de 256 bits; la llave se deriva de la clave con PBKDF2-SHA256 (
 
 Uso (desde la carpeta del visor):
     python procesamiento/cifrar_datos.py
-La clave se pide por teclado (o en la variable de entorno VISOR_CLAVE). Usa al menos 12 caracteres.
+La clave se pide por teclado (o en la variable de entorno VISOR_CLAVE). Mínimo 8 caracteres; con datos reales, 12 o más.
 Requiere:  pip install cryptography
 """
 import base64
@@ -58,8 +58,10 @@ def main():
         clave = getpass.getpass("Clave del equipo: ")
         if getpass.getpass("Repite la clave: ") != clave:
             sys.exit("Las claves no coinciden.")
+    if len(clave) < 8:
+        sys.exit("La clave debe tener al menos 8 caracteres.")
     if len(clave) < 12:
-        sys.exit("La clave debe tener al menos 12 caracteres.")
+        print("Aviso: una clave de menos de 12 caracteres se puede adivinar con tiempo. Úsala sólo con datos de prueba.")
 
     sal, iv = os.urandom(16), os.urandom(12)
     llave = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=sal, iterations=ITER).derive(clave.encode("utf-8"))
