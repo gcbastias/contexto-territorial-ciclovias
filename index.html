@@ -1,0 +1,2239 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Visor interno · Actores clave y factibilidad</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="data/datos.js?v=202611271048"></script>
+<script src="data/capas.js?v=202611271048"></script>
+<script src="data/actores.js"></script>
+<script src="data/participacion.js"></script>
+<script src="data/planificacion.js"></script>
+<script src="data/cifrado.js"></script><!-- planificación, actores y participación cifrados: lo único que se publica de las etapas 3 a 5 --><!-- PIIMEP y PLADECO comunales (lo genera procesar_planificacion.py) --><!-- aportes de talleres (lo genera servidor.py al guardar) --><!-- actores clave y conflictos (sólo en este repositorio privado) -->
+<script src="config.js"></script>
+<script src="config.local.js"></script><!-- claves privadas: sólo existe en el computador local, no se publica -->
+<style>
+  :root {
+    --surface: #fcfcfb; --plane: #f9f9f7; --ink: #0b0b0b; --ink-2: #52514e; --muted: #898781;
+    --line: #e1e0d9; --accent: #2a78d6; --accent-ink: #fff;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--plane); }
+  #app { display: flex; height: 100vh; height: 100dvh; }
+  #panel { width: 360px; flex: none; overflow-y: auto; background: var(--surface);
+    border-right: 1px solid var(--line); padding: 16px 16px 24px; }
+  #mapWrap { flex: 1; min-width: 0; position: relative; display: flex; }
+  #map { flex: 1; min-width: 0; }
+  #map.sv-modo canvas, #map.medir-modo canvas { cursor: crosshair !important; }
+  /* Selector de mapa base (control sobre el mapa) */
+  /* Panel lateral derecho (capas y leyenda) */
+  #panelDer { width: 260px; flex: none; overflow-y: auto; background: var(--surface);
+    border-left: 1px solid var(--line); padding: 16px 14px 24px; }
+  #panelDer h2:first-child { margin-top: 0; }
+  #panelDer[hidden] { display: none; }
+  #panelDer .cab { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  #panelDer .cab h2 { margin: 0; }
+  #ocultarDer { border: 1px solid var(--line); background: #fff; border-radius: 6px; cursor: pointer;
+    font: inherit; font-size: 12px; padding: 3px 8px; color: var(--ink-2); }
+  #ocultarDer:hover { background: #f0efec; }
+  #panelDer details.grp { border-top: 1px solid var(--line); padding: 2px 0; }
+  #panelDer details.grp > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 6px;
+    font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); font-weight: 600; padding: 8px 0 6px; }
+  #panelDer details.grp > summary::-webkit-details-marker { display: none; }
+  #panelDer details.grp > summary::before { content: "▸"; font-size: 11px; color: var(--muted); transition: transform .15s; }
+  #panelDer details.grp[open] > summary::before { transform: rotate(90deg); }
+  #panelDer details.grp .activas { margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 500;
+    color: var(--accent); font-size: 11px; }
+  .ctl-der { width: 29px; height: 29px; display: grid; place-items: center; cursor: pointer; }
+  .ctl-der[aria-pressed="true"] { background: #e8f0fb !important; }
+  #panelDer label { display: flex; align-items: center; gap: 7px; font-size: 12.5px; padding: 3px 0; cursor: pointer; color: var(--ink); }
+  #panelDer label svg { flex: none; }
+  #panelDer label small { color: var(--muted); margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  #panelDer .subley { display: none; flex-direction: column; gap: 1px; padding: 0 0 4px 22px; }
+  #panelDer .subley.on { display: flex; }
+  #panelDer .subley span { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-2); }
+  #leyenda.apagada { opacity: .45; }
+  #panelDer .notaCapa { font-size: 11px; color: var(--muted); padding: 0 0 4px 22px; }
+  .ctl-base { position: relative; z-index: 3; }
+  .ctl-base > button { display: grid; place-items: center; width: 34px !important; height: 34px !important; }
+  .base-menu { position: absolute; top: 40px; left: 0; width: 250px; max-height: calc(100vh - 120px); overflow-y: auto;
+    background: var(--surface); border-radius: 8px; box-shadow: 0 4px 18px rgba(0,0,0,.18); padding: 6px; z-index: 5; }
+  .base-menu .grupo { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted);
+    font-weight: 600; padding: 8px 8px 2px; }
+  .base-menu[hidden] { display: none; }
+  .base-menu label { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; font-size: 13px;
+    cursor: pointer; color: var(--ink); }
+  .base-menu label:hover { background: #f0efec; }
+  .base-menu label.off { color: var(--muted); cursor: not-allowed; }
+  .base-menu small { color: var(--muted); font-size: 11px; }
+  .base-menu .hint { font-size: 11px; color: #b4462a; padding: 4px 8px 2px; line-height: 1.4; }
+  .base-menu .hint:empty { display: none; }
+  /* Street View */
+  #sv { width: 45%; flex: none; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: #000; }
+  #sv[hidden] { display: none; }
+  #svBar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: var(--surface);
+    border-bottom: 1px solid var(--line); font-size: 12px; }
+  #svBar b { flex: 1; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #svBar a { color: var(--accent); text-decoration: none; white-space: nowrap; }
+  #svCerrar { border: 0; background: none; font-size: 20px; line-height: 1; cursor: pointer; color: var(--ink-2); padding: 0 2px; }
+  #svFrame { flex: 1; border: 0; width: 100%; }
+  .ctl-sv { width: 29px; height: 29px; display: grid; place-items: center; cursor: pointer; }
+  .ctl-sv[aria-pressed="true"] { background: #fab219 !important; }
+  .sv-marker { width: 28px; height: 28px; }
+  /* Medición de distancia y área */
+  .ctl-medir { width: 29px; height: 29px; display: grid; place-items: center; cursor: pointer; }
+  .ctl-medir[aria-pressed="true"] { background: #e8f0fb !important; }
+  .medir-info { background: var(--surface); border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,.18);
+    padding: 8px 10px; font-size: 12px; color: var(--ink-2); max-width: 260px; line-height: 1.4; }
+  .medir-info[hidden] { display: none; }
+  .medir-info b { display: block; font-size: 16px; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .medir-info .acc { display: flex; gap: 6px; margin-top: 6px; }
+  .medir-info .acc button { border: 1px solid var(--line); background: #fff; border-radius: 6px; cursor: pointer;
+    font: inherit; font-size: 11.5px; padding: 2px 8px; color: var(--ink-2); }
+  .medir-info .acc button:hover { background: #f0efec; }
+  .medir-info.ancho { max-width: none; }
+  .perfil-datos { display: grid; grid-template-columns: auto 1fr; gap: 1px 12px; margin-top: 4px; font-size: 11.5px; }
+  .perfil-datos span:nth-child(even) { color: var(--ink); font-variant-numeric: tabular-nums; }
+  #perfil { position: relative; margin-top: 6px; }
+  #perfil:empty { display: none; }
+  #perfil svg { display: block; touch-action: none; }
+  #perfil text { font-size: 10px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+  #perfil .grid { stroke: var(--line); stroke-width: 1; }
+  #perfil .area { fill: var(--accent); fill-opacity: .14; }
+  #perfil .linea { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+  #perfil .cursor line { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 3 2; }
+  #perfil .cursor circle { fill: var(--accent); stroke: #fff; stroke-width: 2; }
+  .perfil-tip { position: absolute; top: -4px; background: var(--ink); color: #fff; font-size: 11px; padding: 2px 7px;
+    border-radius: 4px; white-space: nowrap; pointer-events: none; }
+  .perfil-tip b { display: inline; font-size: inherit; color: #fff; }
+  .perfil-marca { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); border: 2.5px solid #fff;
+    box-shadow: 0 0 0 1.5px var(--ink); }
+  .pop a { color: var(--accent); text-decoration: none; display: inline-block; margin-top: 6px; }
+  .logo { display: block; width: 190px; max-width: 100%; height: auto; margin: 0 0 14px; }
+  h1 { font-size: 17px; margin: 0 0 2px; }
+  .sub { font-size: 12px; color: var(--ink-2); margin: 0 0 14px; line-height: 1.4; }
+  h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted);
+    margin: 18px 0 8px; font-weight: 600; }
+  .sistemas { display: flex; flex-direction: column; gap: 4px; }
+  .sistemas button { text-align: left; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px;
+    background: #fff; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); }
+  .sistemas button:hover { background: #f0efec; }
+  .sistemas button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .sistemas button::before { content: ""; display: inline-block; width: 11px; height: 11px; margin-right: 8px;
+    border: 1.5px solid currentColor; border-radius: 3px; vertical-align: -1px; }
+  .sistemas button[aria-pressed="true"]::before { content: "✓"; font-size: 10px; line-height: 11px; text-align: center; }
+  .sistemas button.todos::before { border-radius: 50%; }
+  .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .seg button { flex: 1; padding: 6px 4px; border: 0; background: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--line); }
+  .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .row { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+  .row input[type=range] { flex: 1; accent-color: var(--accent); }
+  #play { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line); background: #fff;
+    cursor: pointer; font-size: 13px; flex: none; }
+  #umbralTxt { font-size: 13px; font-weight: 600; min-width: 112px; text-align: right; font-variant-numeric: tabular-nums; }
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kpi { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: #fff; }
+  .kpi b { display: block; font-size: 19px; font-weight: 600; }
+  .kpi span { font-size: 11px; color: var(--ink-2); line-height: 1.3; display: block; }
+  .kpi.wide { grid-column: 1 / -1; }
+  .barraTipos { display: flex; gap: 2px; height: 10px; margin: 8px 0 6px; }
+  .barraTipos div { min-width: 2px; border-radius: 2px; }
+  .filaTipo { display: flex; align-items: center; gap: 7px; font-size: 12px; padding: 2px 0; }
+  .filaTipo svg { flex: none; }
+  .filaTipo span { flex: 1; display: inline; font-size: 12px; color: var(--ink); }
+  .filaTipo b { display: inline; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  /* Panel de comparación entre sistemas (abajo al centro del mapa, desplegable) */
+  #cmpPanel { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 3;
+    width: min(1200px, calc(100% - 20px)); background: var(--surface); border-radius: 10px;
+    box-shadow: 0 4px 18px rgba(0,0,0,.2); display: flex; flex-direction: column; max-height: 48%; }
+  #cmpPanel[hidden] { display: none; }
+  #cmpPanel.cerrado { width: auto; }
+  #cmpCab { display: flex; align-items: center; gap: 10px; border: 0; background: none; cursor: pointer; font: inherit;
+    padding: 8px 14px; text-align: left; color: var(--ink); }
+  #cmpCab b { font-size: 13px; }
+  #cmpCab small { flex: 1; font-size: 11.5px; color: var(--muted); }
+  #cmpCab .chev { font-size: 12px; color: var(--ink-2); transition: transform .15s; }
+  #cmpCab[aria-expanded="false"] .chev { transform: rotate(180deg); }
+  #cmpCuerpo { overflow: auto; padding: 0 14px 10px; border-top: 1px solid var(--line); }
+  #cmpCuerpo[hidden] { display: none; }
+  .cmp-tabla { display: grid; gap: 0 12px;
+    grid-template-columns: minmax(84px, 130px) minmax(140px, 1.6fr) repeat(3, minmax(96px, 1fr)); }
+  .cmp-tabla > div { padding: 5px 0; border-bottom: 1px solid var(--line); }
+  .cmp-tabla .cab { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+    font-weight: 600; padding-top: 8px; align-self: end; }
+  .cmp-tabla .nom { font-size: 12px; color: var(--ink); align-self: center; }
+  .cmp-val { font-size: 12px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .cmp-val b { white-space: nowrap; }
+  .cmp-val small { display: inline-block; white-space: nowrap; }
+  .cmp-val b { font-weight: 500; color: var(--ink); }
+  .cmp-val small { color: var(--muted); font-size: 10.5px; margin-left: 4px; }
+  .max .cmp-val b { font-weight: 700; }
+  .cmp-pista { height: 8px; background: #f0efec; border-radius: 2px; margin-top: 3px; }
+  .cmp-pista > div { height: 100%; background: var(--accent); border-radius: 2px; }
+  .cmp-pista.tipos { background: none; }
+  .cmp-pista.tipos > div { display: flex; gap: 2px; background: none; }
+  .cmp-pista.tipos > div > div { min-width: 2px; border-radius: 2px; }
+  .cmp-pista.tipos { cursor: default; }
+  .cmp-pista.tipos:hover > div > div { opacity: .55; }
+  .cmp-pista.tipos:hover > div > div:hover { opacity: 1; }
+  #cmpTip { position: fixed; z-index: 50; pointer-events: none; background: #fff; border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0,0,0,.22); padding: 8px 10px; font-size: 12px; color: var(--ink); }
+  #cmpTip[hidden] { display: none; }
+  #cmpTip table { border-collapse: collapse; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  #cmpTip td { padding: 2px 0 2px 12px; text-align: right; white-space: nowrap; color: var(--ink-2); }
+  #cmpTip td:first-child { padding-left: 0; text-align: left; }
+  #cmpTip i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  #cmpTip tr.on td { color: var(--ink); font-weight: 700; }
+  #cmpTip tr.tot td { border-top: 1px solid var(--line); color: var(--ink); font-weight: 600; padding-top: 4px; }
+  .cmp-ley { display: flex; flex-wrap: wrap; gap: 3px 12px; font-size: 10.5px; color: var(--ink-2); margin-top: 8px; }
+  .cmp-ley span { display: inline-flex; align-items: center; gap: 4px; }
+  .cmp-ley i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .cmp-nota { font-size: 10.5px; color: var(--muted); line-height: 1.4; margin: 6px 0 0; }
+  .filaTipo small { width: 34px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  label.chk { display: flex; gap: 8px; align-items: center; font-size: 13px; margin: 5px 0; cursor: pointer; }
+  .ley { display: flex; align-items: flex-start; gap: 8px; font-size: 12px; margin: 6px 0; color: var(--ink-2); }
+  .ley svg { flex: none; margin-top: 3px; }
+  .ley b { font-weight: 600; color: var(--ink); }
+  .ley .def { display: block; font-size: 11px; color: var(--muted); line-height: 1.35; margin-top: 1px; }
+  .ramp { display: flex; height: 8px; border-radius: 2px; overflow: hidden; margin: 6px 0 2px; }
+  .ramp div { flex: 1; }
+  .rampLbl { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .ayuda { font-size: 11.5px; color: var(--ink-2); line-height: 1.45; margin: 8px 0 0; }
+  .nota { font-size: 11px; color: var(--muted); line-height: 1.4; margin-top: 18px; }
+  .maplibregl-popup-content { font: 12px system-ui, sans-serif; padding: 10px 12px; }
+  .pop b { font-size: 13px; }
+  .pop table { border-collapse: collapse; margin-top: 4px; }
+  .pop td { padding: 1px 8px 1px 0; vertical-align: top; }
+  .pop td:first-child { color: var(--muted); }
+  /* Etapas del análisis (bajo el título): 1 evaluador de priorización (enlace) › 2 este visor */
+  .pasos { display: flex; align-items: center; gap: 6px; margin: 8px 0 14px; }
+  .paso { flex: 1; display: flex; align-items: center; gap: 7px; padding: 6px 8px; border-radius: 8px; min-width: 0;
+    border: 1px solid var(--line); background: #fff; text-decoration: none; color: var(--ink); line-height: 1.2; }
+  .paso b { display: block; font-size: 11.5px; font-weight: 600; }
+  .paso small { display: block; font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+  .paso b { white-space: nowrap; }
+  .paso .n { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 10.5px; font-weight: 700; background: #e9e8e3; color: var(--ink-2); }
+  a.paso:hover { background: #f0f5fc; border-color: #c9dcf3; }
+  a.paso small { color: var(--accent); }
+  .paso.actual { background: #f6f5f2; }
+  .paso.actual .n { background: var(--ink); color: #fff; }
+  .pasos .flecha { color: var(--muted); font-size: 16px; }
+  /* Pestañas de visualización, sobre el mapa (Red Sistemas | Sistema ...) */
+  #centro { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  #centro > #mapWrap { min-height: 0; }
+  .pop td a { margin-top: 0; }
+  #vistas { display: flex; gap: 2px; padding: 8px 12px 0; background: #eceae4; border-bottom: 1px solid var(--line);
+    flex: none; overflow-x: auto; }
+  #vistas button { border: 1px solid transparent; border-bottom: 0; background: none; font: inherit; font-size: 13px;
+    font-weight: 500; color: var(--ink-2); padding: 8px 16px 9px; border-radius: 8px 8px 0 0; cursor: pointer;
+    white-space: nowrap; margin-bottom: -1px; }
+  #vistas button:hover { background: rgba(255,255,255,.55); color: var(--ink); }
+  #vistas button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600;
+    border-color: var(--line); box-shadow: inset 0 3px 0 var(--accent); }
+  #vistaRed[hidden], #vistaSis[hidden] { display: none; }
+  /* Vista de detalle de un sistema */
+  .filaFact { display: flex; align-items: center; gap: 7px; width: 100%; border: 0; background: none; font: inherit;
+    font-size: 12px; padding: 3px 4px; margin: 0 -4px; border-radius: 5px; cursor: pointer; text-align: left; color: var(--ink); }
+  .filaFact:hover { background: #f0efec; }
+  .filaFact[aria-pressed="true"] { background: #e8f0fb; }
+  .filaFact i { width: 18px; height: 6px; border-radius: 3px; flex: none; }
+  .filaFact span { flex: 1; display: inline; font-size: 12px; color: var(--ink); }
+  .filaFact b { display: inline; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .filaFact small { width: 34px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .filaFact em { font-style: normal; color: #b4462a; font-size: 11px; }
+  .barraTipos div.dim { opacity: .2; }
+  .badge { flex: none; display: inline-grid; place-items: center; min-width: 20px; height: 20px; border-radius: 10px;
+    font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; padding: 0 4px; }
+  .badge.conf { background: #d7191c; color: #fff; }
+  .badge.perf { background: #111; color: #fff; }
+  .enlaces { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+  .enlaces a { font-size: 11px; text-decoration: none; color: var(--accent); border: 1px solid #c9dcf3; border-radius: 4px;
+    padding: 1px 6px; background: #f5f9fe; }
+  .enlaces a:hover { background: #e8f0fb; }
+  .enlaces .falta { font-size: 11px; color: var(--muted); padding: 1px 0; }
+  .pop .enlaces a { margin-top: 0; display: inline-block; }
+  /* Km por factibilidad: fijo en la esquina inferior izquierda del mapa (vista de sistema) */
+  /* va dentro de los controles de abajo a la izquierda del mapa: se apila con el perfil de elevación, sin superponerse */
+  #factLey { width: 360px; padding: 14px 16px 12px; box-shadow: 0 2px 14px rgba(0,0,0,.2); margin: 0 0 12px 12px; }
+  #factLey[hidden] { display: none; }
+  #factLey.plegado { width: auto; padding: 8px 10px 8px 14px; }
+  #factLey.plegado .factCuerpo { display: none; }
+  #factLey .factSub { font-size: 11px; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: .03em;
+    margin: 10px 0 2px; }
+  #factLey.plegado .factCab > span b { display: inline; font-size: 13px; color: var(--ink); font-weight: 600; }
+  #factLey .plegar { flex: none; width: 28px; height: 26px; border: 1px solid #c9c7c0; background: #fff; border-radius: 6px;
+    font-size: 14px; line-height: 1; color: var(--ink); cursor: pointer; }
+  #factLey .plegar:hover { background: #f0efec; border-color: #9c9a93; }
+  #factLey .factCab { display: flex; align-items: center; gap: 8px; min-height: 26px; }
+  #factLey .factCab > span { flex: 1; font-size: 13px; color: var(--ink-2); }
+  #factLey .verTodas { flex: none; border: 1px solid #c9c7c0; background: #fff; border-radius: 13px; padding: 3px 11px;
+    font: inherit; font-size: 12.5px; font-weight: 600; color: var(--ink); cursor: pointer; }
+  #factLey .verTodas:hover { background: #f0efec; border-color: #9c9a93; }
+  #factLey .filaFact u { width: 14px; flex: none; text-decoration: none; text-align: center; font-size: 12px;
+    color: var(--muted); visibility: hidden; }
+  #factLey .filaFact[aria-pressed="true"] u { visibility: visible; }
+  #factLey .filaFact[aria-pressed="true"]:hover u { color: var(--ink); }
+  #factLey.conSel .filaFact[aria-pressed="false"] { opacity: .45; }
+  #factLey.conSel .filaFact[aria-pressed="false"]:hover { opacity: 1; }
+  #factLey .barraTipos { height: 16px; margin: 10px 0 8px; gap: 3px; }
+  #factLey .filaFact { font-size: 14px; padding: 5px 6px; margin: 0 -6px; }
+  #factLey .filaFact span, #factLey .filaFact b { font-size: 14px; }
+  #factLey .filaFact i { width: 24px; height: 8px; border-radius: 4px; }
+  #factLey .filaFact small { width: 42px; font-size: 12.5px; }
+  #factLey .defFact { margin: 2px 0 6px 30px; padding: 6px 10px; font-size: 12.5px; line-height: 1.4; color: var(--ink);
+    background: #f6f5f2; border-left: 4px solid var(--c); border-radius: 0 6px 6px 0; }
+  .mCorte { height: 10px; }
+  .mCorte:first-child { height: 2px; }
+  .badge.mini { min-width: 16px; height: 16px; font-size: 9px; vertical-align: -3px; margin-left: 6px; }
+  .badge.mini:first-child { margin-left: 0; }
+  /* Recorrido tipo línea de metro (vista de sistema) */
+  .metro { margin: 2px 0 0; }
+  .kpi.sisOn { position: relative; text-align: left; font: inherit; color: inherit; cursor: pointer; padding-left: 34px; }
+  .kpi.sisOn:hover { border-color: #9c9a93; }
+  .kpi.sisOn i { position: absolute; left: 10px; top: 11px; width: 16px; height: 16px; border-radius: 4px;
+    border: 2px solid var(--ink); background: var(--ink); }
+  .kpi.sisOn i::after { content: ""; position: absolute; left: 4px; top: 0; width: 4px; height: 9px;
+    border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .kpi.sisOn[aria-pressed="false"] { background: #f6f5f2; }
+  .kpi.sisOn[aria-pressed="false"] b, .kpi.sisOn[aria-pressed="false"] span { opacity: .45; }
+  .kpi.sisOn[aria-pressed="false"] i { background: #fff; border-color: #9c9a93; }
+  .kpi.sisOn[aria-pressed="false"] i::after { display: none; }
+  #kmNuevos { margin: 8px 0 4px; }
+  #kmNuevos .knSub { font-size: 11px; font-weight: 600; color: var(--ink-2); text-transform: uppercase; letter-spacing: .03em; margin-bottom: 3px; }
+  #kmNuevos .knLista:has(.knSub) { border-top: 0; padding-top: 0; }
+  #kmNuevos .knCab { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  #kmNuevos .knCosto { display: block; text-align: right; font-size: 15px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.25; margin-top: 2px; }
+  #kmNuevos .knCosto small { display: block; font-size: 10.5px; font-weight: 400; color: var(--ink-2); }
+  #kmNuevos .knLista { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+  #kmNuevos .knFila { display: flex; align-items: center; gap: 7px; font-size: 12.5px; padding: 1.5px 0; }
+  #kmNuevos .knFila i { width: 18px; height: 6px; border-radius: 3px; flex: none; }
+  #kmNuevos .knFila span { flex: 1; display: inline; font-size: 12.5px; color: var(--ink); }
+  #kmNuevos .knFila em { font-style: normal; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .lPunto { cursor: pointer; align-items: center; }
+  .lPunto input { margin: 0; }
+  .lPunto svg { margin-left: -6px; }
+  .lEmplaz { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--line); }
+  .lEmplaz label.ley { cursor: pointer; align-items: flex-start; }
+  .lEmplaz input { margin: 2px 2px 0 0; }
+  .mSis { margin: 16px 0 2px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; font-weight: 700;
+    color: var(--ink); }
+  .mEje { display: flex; align-items: center; gap: 8px; padding: 12px 0 4px; font-size: 11px; color: var(--ink-2); }
+  .mEje:first-child { padding-top: 2px; }
+  .mEje b { font-size: 11px; text-transform: uppercase; letter-spacing: .05em; font-weight: 700; color: var(--ink); }
+  .mEje small { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .mNodo { width: 22px; flex: none; display: grid; place-items: center; }
+  .mNodo::before { content: ""; width: 12px; height: 12px; border-radius: 50%; border: 3px solid var(--ink); background: #fff; }
+  .mFila { display: flex; align-items: stretch; gap: 8px; font-size: 12px; cursor: pointer; border-radius: 4px; }
+  .mFila:hover { background: #f3f2ee; }
+  .mFila.dim { opacity: .3; }
+  .mLin { position: relative; width: 22px; flex: none; display: grid; place-items: center; }
+  .mLin::before { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 6px; margin-left: -3px; background: var(--c); }
+  .mTramo + .mTramo .mLin::before { top: 1.5px; }   /* corte blanco entre tramos */
+  .mLin .badge { position: relative; z-index: 1; box-shadow: 0 0 0 2px #fff; min-width: 19px; height: 19px; font-size: 9.5px; }
+  .mNom { flex: 1; min-width: 0; padding: 4px 0; line-height: 1.3; }
+  .mTramo.con .mNom { color: var(--ink-2); font-style: italic; }
+  .mFac { width: 62px; flex: none; padding: 4px 0; font-size: 11px; color: var(--ink-2); }
+  .mKm { width: 34px; flex: none; padding: 4px 4px 4px 0; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+  .mEst .mNom { color: var(--ink-2); padding: 5px 0; }
+  .mEst .enlaces { margin-top: 3px; }  #toggle { display: none; }
+  @media (max-width: 720px) {
+    #app { flex-direction: column-reverse; }
+    #panel { width: 100%; height: 46%; border-right: 0; border-top: 1px solid var(--line); }
+    #panel.min { height: auto; max-height: 52px; overflow: hidden; }
+    #toggle { display: block; float: right; border: 1px solid var(--line); background: #fff; border-radius: 6px;
+      font: inherit; font-size: 12px; padding: 4px 8px; }
+    #mapWrap { flex-direction: column; }
+    #sv { width: 100%; height: 50%; border-left: 0; border-top: 1px solid var(--line); }
+    #panelDer { width: 100%; max-height: 30%; border-left: 0; border-bottom: 1px solid var(--line); }
+  }
+  /* Metodología de actores clave (diálogo) */
+  .btnMetodo { display: flex; align-items: center; gap: 8px; width: 100%; margin: -6px 0 14px; padding: 7px 10px;
+    border: 1px dashed #c9dcf3; border-radius: 8px; background: #f6f9fe; font: inherit; font-size: 12px; color: var(--ink);
+    cursor: pointer; text-align: left; }
+  .btnMetodo:hover { background: #ebf2fc; }
+  .btnMetodo .n { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+    font-size: 10.5px; font-weight: 700; background: #e9e8e3; color: var(--ink-2); }
+  .btnMetodo small { color: var(--accent); margin-left: auto; white-space: nowrap; }
+  #dlgMetodo { width: min(760px, calc(100vw - 32px)); max-height: calc(100vh - 48px); border: 0; border-radius: 12px;
+    padding: 0; box-shadow: 0 10px 40px rgba(0,0,0,.25); color: var(--ink); background: var(--surface); }
+  #dlgMetodo::backdrop { background: rgba(20,20,20,.35); }
+  #dlgMetodo .cabM { position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 20px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  #dlgMetodo .cabM h2 { margin: 0; font-size: 16px; text-transform: none; letter-spacing: 0; color: var(--ink); font-weight: 600; }
+  #dlgMetodo .cabM button { border: 1px solid var(--line); background: #fff; border-radius: 6px; cursor: pointer; font: inherit; padding: 3px 10px; }
+  #dlgMetodo .cuerpoM { padding: 6px 20px 20px; font-size: 13px; line-height: 1.5; }
+  #dlgMetodo h3 { font-size: 13.5px; margin: 16px 0 4px; }
+  #dlgMetodo p, #dlgMetodo li { color: var(--ink-2); margin: 4px 0; }
+  #dlgMetodo ol, #dlgMetodo ul { padding-left: 20px; margin: 4px 0; }
+  #dlgMetodo table { border-collapse: collapse; width: 100%; font-size: 12px; margin: 6px 0; }
+  #dlgMetodo th, #dlgMetodo td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
+  #dlgMetodo th { background: #f0efec; font-weight: 600; }
+  #dlgMetodo .regla { background: #fff7cc; border-radius: 6px; padding: 8px 10px; color: var(--ink); }
+  #dlgMetodo .ref { font-size: 11.5px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="panel">
+    <button id="toggle">Ocultar panel</button>
+    <img class="logo" src="img/logo_gobierno_santiago.svg" alt="Gobierno de Santiago" width="2916" height="740">
+    <h1>Análisis de factibilidad de ejes priorizados</h1>
+    <nav class="pasos" aria-label="Etapas del análisis">
+      <a class="paso" href="https://ditdatos.gobiernosantiago.cl/evaluador/" target="_blank" rel="noopener"
+        title="Abrir el evaluador de ciclovías (priorización de ejes) en otra pestaña"><span class="n">1</span>
+        <span><b>Priorización de ejes</b><small>Ir al evaluador ↗</small></span></a>
+      <span class="flecha" aria-hidden="true">›</span>
+      <div class="paso actual" aria-current="step"><span class="n">2</span>
+        <span><b>Factibilidad</b><small>Este visor</small></span></div>
+    </nav>
+    <button type="button" class="btnMetodo" id="abrirMetodo" title="Cómo se identifican y priorizan los actores clave">
+      <span class="n">4</span><span><b>Actores clave y conflictos</b></span><small>Metodología</small></button>
+
+    <div id="vistaRed">
+    <p class="sub" id="subtitulo"></p>
+
+    <h2>Sistemas</h2>
+    <p class="ayuda" style="margin:-4px 0 8px">Puedes elegir uno o varios para verlos juntos.</p>
+    <div class="sistemas" id="sistemas"></div>
+
+    <h2>Activación de la red existente</h2>
+    <div class="seg" id="modo">
+      <button data-m="d" aria-pressed="true">Km por la red</button>
+      <button data-m="h" aria-pressed="false">Conexiones</button>
+    </div>
+    <p class="ayuda" id="modoAyuda"></p>
+    <div class="row">
+      <button id="play" title="Animar activación" aria-label="Animar activación">▶</button>
+      <input type="range" id="umbral" min="0" max="10" step="0.5" value="2">
+      <span id="umbralTxt"></span>
+    </div>
+    <div class="ramp" id="ramp"></div>
+    <div class="rampLbl"><span>cerca del sistema</span><span>lejos</span></div>
+
+    <h2>Indicadores</h2>
+    <div class="kpis" id="kpis"></div>
+
+    <p class="nota" id="nota"></p>
+    </div>
+    <div id="vistaSis" hidden></div>
+  </aside>
+  <div id="centro">
+  <nav id="vistas" role="tablist" aria-label="Visualización"></nav>
+  <div id="mapWrap">
+    <div id="map">
+      <section id="cmpPanel" class="cerrado" hidden>
+        <button type="button" id="cmpCab" aria-expanded="false" aria-controls="cmpCuerpo">
+          <b>Comparación entre sistemas</b><small id="cmpResumen"></small><span class="chev">▾</span></button>
+        <div id="cmpCuerpo" hidden></div>
+      </section>
+      <section id="factLey" class="kpi" hidden></section>
+    </div>
+    <section id="sv" hidden>
+      <div id="svBar">
+        <b id="svTitulo">Street View</b>
+        <a id="svLink" target="_blank" rel="noopener">Abrir en Google Maps ↗</a>
+        <button id="svCerrar" title="Cerrar Street View" aria-label="Cerrar Street View">×</button>
+      </div>
+      <iframe id="svFrame" title="Google Street View" allowfullscreen loading="lazy"
+        referrerpolicy="no-referrer-when-downgrade"></iframe>
+    </section>
+  </div>
+  </div>
+  <aside id="panelDer">
+    <div class="cab"><h2 id="tituloLey">Categorías del sistema</h2>
+      <button id="ocultarDer" title="Ocultar panel de capas y leyenda">Ocultar ›</button></div>
+    <div id="leyRed">
+      <label><input type="checkbox" id="cSis" checked> Capa de sistemas</label>
+      <div id="leyenda"></div>
+    </div>
+    <div id="leySis" hidden></div>
+    <h2>Capas</h2>
+    <div id="capas"></div>
+  </aside>
+</div>
+
+<script>
+const D = window.DATOS;
+// Existentes activadas por el sistema: escala de gris grafito (más oscuro = más cerca), distinta del azul de existentes
+const RAMP = ["#222222", "#4d4d4d", "#787878", "#a0a0a0", "#c4c4c4"];
+const MODOS = { d: { min: 0, max: 10, step: 0.5, val: 2 }, h: { min: 1, max: 15, step: 1, val: 2 } };
+const estado = { sel: new Set(D.sistemas.filter(s => s.key !== "all").map(s => s.key)),   // al abrir: todos los sistemas
+                modo: "d", umbral: 2 };
+// Selección múltiple de sistemas
+const ORDEN = D.sistemas.filter(s => s.key !== "all").map(s => s.key);
+const elegidos = () => ORDEN.filter(k => estado.sel.has(k));
+const claveCombo = () => elegidos().length === ORDEN.length ? "all" : elegidos().join("+");
+// nivel/distancia de un tramo respecto de los sistemas elegidos = el menor entre ellos
+function minProp(p, pref) {
+  let m = null;
+  for (const k of elegidos()) { const x = p[`${pref}_${k}`]; if (x != null && (m == null || x < m)) m = x; }
+  return m;
+}
+function minExpr(pref) {
+  const a = elegidos().map(k => ["to-number", ["coalesce", ["get", `${pref}_${k}`], 9999]]);
+  return a.length === 0 ? 9999 : a.length === 1 ? a[0] : ["min", ...a];   // sin sistemas: nada activado
+}
+const tipoEstilo = Object.fromEntries(D.tipos.map(t => [t.tipo, t]));
+const fmt = (x, d = 1) => Number(x).toLocaleString("es-CL", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+document.getElementById("subtitulo").textContent =
+  `Red de ciclovías existentes: ${fmt(D.red_existente.km, 0)} km ` +
+  `(ciclovías a ≤ ${D.tolerancia_m} m se consideran conectadas).`;
+document.getElementById("nota").textContent =
+  `Sin corrección topológica: la conectividad se estima por cercanía (≤ ${D.tolerancia_m} m). ` +
+  `"Km por la red" = distancia recorrida por ciclovías existentes desde el sistema. ` +
+  `Datos generados el ${D.generado}.`;
+
+// ---------- Mapas base (CARTO claro vectorial siempre debajo; los demás son raster encima)
+const CFG = Object.assign({ googleApiKey: "", googleNoOficial: false, mapaBaseInicial: "carto-claro" }, window.CONFIG || {});
+const GKEY = (CFG.googleApiKey || "").trim();
+const ATR_OSM = '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+const ATR_ESRI = "© Esri y colaboradores";
+const ESRI = s => [`https://server.arcgisonline.com/ArcGIS/rest/services/${s}/MapServer/tile/{z}/{y}/{x}`];
+const abc = (u, s = ["a", "b", "c"]) => s.map(x => u.replace("{s}", x));
+const capa = (tiles, atr, max = 19) => ({ tiles, atr, max });
+// Google: API oficial si hay clave; si no, URLs directas (no oficiales) sólo si googleNoOficial = true en config.js
+const gDirecto = lyrs => [0, 1, 2, 3].map(n => `https://mt${n}.google.com/vt/lyrs=${lyrs}&hl=es&x={x}&y={y}&z={z}`);
+const google = (id, nombre, oficial, lyrs, oscuro) => GKEY ? { id, nombre, grupo: "Google", oscuro, google: oficial } :
+  CFG.googleNoOficial ? { id, nombre, grupo: "Google", oscuro, capas: [capa(gDirecto(lyrs), "Mapa © Google", 21)] } : null;
+// Mapbox (Static Tiles API, oficial) sólo si hay mapboxToken en config.js
+const MBTOKEN = (CFG.mapboxToken || "").trim();
+const ATR_MAPBOX = '© <a href="https://www.mapbox.com/about/maps/">Mapbox</a> ' + ATR_OSM;
+const mapbox = (id, nombre, estilo, oscuro) => MBTOKEN ? { id, nombre, grupo: "Mapbox", oscuro, capas: [{ ...capa(
+  [`https://api.mapbox.com/styles/v1/mapbox/${estilo}/tiles/512/{z}/{x}/{y}@2x?access_token=${encodeURIComponent(MBTOKEN)}`],
+  ATR_MAPBOX, 22), size: 512 }] } : null;
+const BASES = [
+  { id: "carto-claro", nombre: "CARTO claro", grupo: "Mapas libres", capas: [] },  // vectorial, siempre debajo
+  { id: "osm", nombre: "OpenStreetMap estándar", grupo: "Mapas libres",
+    capas: [capa(["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], ATR_OSM)] },
+  { id: "cyclosm", nombre: "CyclOSM (ciclovías)", grupo: "Mapas libres",
+    capas: [capa(abc("https://{s}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png"), "CyclOSM · " + ATR_OSM, 20)] },
+  { id: "s2", nombre: "Sentinel-2 sin nubes 2023 (EOX)", grupo: "Satélite", oscuro: true,
+    capas: [capa(["https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2023_3857/default/g/{z}/{y}/{x}.jpg"],
+      'Sentinel-2 cloudless 2023 © <a href="https://s2maps.eu">EOX</a> (CC BY-NC-SA 4.0)', 15)] },
+  { id: "esri-satelite", nombre: "Esri satélite", grupo: "Satélite", oscuro: true, capas: [capa(ESRI("World_Imagery"), ATR_ESRI)] },
+  { id: "esri-hibrido", nombre: "Esri satélite + calles", grupo: "Satélite", oscuro: true, capas: [
+    capa(ESRI("World_Imagery"), ATR_ESRI), capa(ESRI("Reference/World_Transportation"), ""),
+    capa(ESRI("Reference/World_Boundaries_and_Places"), "")] },
+  { id: "esri-calles", nombre: "Esri calles", grupo: "Esri", capas: [capa(ESRI("World_Street_Map"), ATR_ESRI)] },
+  { id: "esri-topo", nombre: "Esri topográfico", grupo: "Esri", capas: [capa(ESRI("World_Topo_Map"), ATR_ESRI)] },
+  { id: "esri-gris", nombre: "Esri gris claro", grupo: "Esri",
+    capas: [capa(ESRI("Canvas/World_Light_Gray_Base"), ATR_ESRI, 16)] },
+  { id: "esri-gris-osc", nombre: "Esri gris oscuro", grupo: "Esri", oscuro: true,
+    capas: [capa(ESRI("Canvas/World_Dark_Gray_Base"), ATR_ESRI, 16)] },
+  mapbox("mapbox-calles", "Mapbox calles", "streets-v12"),
+  mapbox("mapbox-claro", "Mapbox claro", "light-v11"),
+  mapbox("mapbox-oscuro", "Mapbox oscuro", "dark-v11", true),
+  mapbox("mapbox-outdoors", "Mapbox outdoors", "outdoors-v12"),
+  mapbox("mapbox-satelite", "Mapbox satélite", "satellite-v9", true),
+  mapbox("mapbox-sat-calles", "Mapbox satélite + calles", "satellite-streets-v12", true),
+  google("google-mapa", "Google mapa", { mapType: "roadmap" }, "m"),
+  google("google-satelite", "Google satélite", { mapType: "satellite" }, "s", true),
+  google("google-hibrido", "Google híbrido", { mapType: "satellite", layerTypes: ["layerRoadmap"] }, "y", true),
+  google("google-terreno", "Google terreno", { mapType: "terrain", layerTypes: ["layerRoadmap"] }, "p"),
+].filter(Boolean);
+const baseInicial = BASES.find(b => b.id === CFG.mapaBaseInicial) || BASES[0];
+
+const map = new maplibregl.Map({
+  container: "map",
+  style: "https://basemaps.cartocdn.com/gl/positron-gl-style/style.json",
+  bounds: bbox(D.geo.sistemas), fitBoundsOptions: { padding: 40 },
+  attributionControl: { compact: true },
+});
+map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+map.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
+
+// Botón "Mapa base" sobre el mapa, con menú desplegable
+let baseActual = baseInicial;
+class ControlBase {
+  onAdd() {
+    this.c = document.createElement("div");
+    this.c.className = "maplibregl-ctrl maplibregl-ctrl-group ctl-base";
+    const grupos = [...new Set(BASES.map(b => b.grupo))];
+    this.c.innerHTML = `<button type="button" aria-expanded="false" title="Mapa base" aria-label="Mapa base">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2" stroke-linejoin="round">
+        <path d="M12 3 2 8l10 5 10-5z"/><path d="m2 13 10 5 10-5"/></svg></button>
+      <div class="base-menu" hidden>
+        ${grupos.map(g => `<div class="grupo">${g}</div>` + BASES.filter(b => b.grupo === g).map(b =>
+          `<label><input type="radio" name="base" value="${b.id}"> ${b.nombre}</label>`).join("")).join("")}
+        <div class="hint" id="mapaBaseHint"></div>
+      </div>`;
+    const btn = this.c.querySelector("button"), menu = this.c.querySelector(".base-menu");
+    btn.onclick = () => { menu.hidden = !menu.hidden; btn.setAttribute("aria-expanded", !menu.hidden); };
+    this.c.querySelectorAll("input").forEach(r => r.onchange = () => {
+      ponerBase(BASES.find(b => b.id === r.value)); menu.hidden = true; btn.setAttribute("aria-expanded", false);
+    });
+    document.addEventListener("click", e => { if (!this.c.contains(e.target)) menu.hidden = true; });
+    return this.c;
+  }
+  onRemove() { this.c.remove(); }
+}
+map.addControl(new ControlBase(), "top-left");
+
+// ---------- Capas de referencia (data/capas.js) y panel de capas
+const REF = window.CAPAS || {};
+const km2 = x => x == null || x === "" ? null : fmt(x, 2) + " km";
+const unir = (...a) => a.filter(x => x && x !== "s_i" && x !== "S_I" && x !== "?").join(" → ");
+const MORADO_GORE = "#5e3c6e";   // color común de los Ejes GORE (ciruela oscuro, distinto del lila de "Con/En diseño")
+// red existente: mismo azul y grosor que "Existente" en la factibilidad de los sistemas (mapas claros / oscuros)
+const AZUL_EXISTENTES = "#2a78d6", AZUL_EXISTENTES_OSCURO = "#5c9be6", ANCHO_EXISTENTES = 4;
+// Cada capa: fuente (id en capas.js), grupo del panel, tipo (line|circle|square), color (fijo o por categoría), popup
+const CAPAS_REF = [
+  { id: "osm", fuente: "osm", grupo: "Análisis de red", nombre: "Ciclovías existentes (OSM)",
+    color: "#12a4a0", ancho: 2,
+    popup: p => [p.name || "Ciclovía (OSM)", [["Capa", "Ciclovías existentes (OpenStreetMap)"], ["Tipo", p.tipo_infra],
+      ["Vía", p["vía"]], ["Superficie", p.superficie], ["Sentido", p.sentido], ["Iluminada", p.iluminada],
+      ["Ancho", p.width ? p.width + " m" : null], ["Largo", km2(p.km_geom)],
+      ["ID OSM", p.osm_id]]] },
+  { id: "pmc-metro", fuente: "pmc_metro", grupo: "Plan Maestro de Ciclovías", nombre: "PMC Metropolitanos",
+    color: "#9a3a0c", ancho: 3.5,
+    resaltar: "cod",   // al hacer clic se destaca el eje completo (mismo código)
+    popup: p => [`${p.cod} · ${p.nombre}`, [["Capa", "PMC Metropolitano"], ["Código", p.cod], ["Tramo RS", p.tramo_RS],
+      ["Tramo", unir(p.inicio, p.termino)], ["Estado", p.esttado], ["Largo del tramo", km2(p.km_geom)]]] },
+  { id: "pmc-inter", fuente: "pmc_ci", grupo: "Plan Maestro de Ciclovías", nombre: "PMC Intercomunales",
+    color: "#e2701f", ancho: 2.5, filtro: ["==", ["get", "escala"], "Intercomunal"], f: p => p.escala === "Intercomunal",
+    resaltar: "COD_EJE",
+    popup: p => [`${p.COD_EJE} · ${p.nombre}`, [["Capa", "PMC Intercomunal"], ["Código", p.COD_EJE], ["Comunas", p.comunas],
+      ["Macrozona", p.macrozona], ["Anteproyecto", p.anteproyec], ["Largo del tramo", km2(p.km_geom)]]] },
+  { id: "pmc-com", fuente: "pmc_ci", grupo: "Plan Maestro de Ciclovías", nombre: "PMC Comunales",
+    color: "#f7b98a", ancho: 2.5, filtro: ["==", ["get", "escala"], "Comunal"], f: p => p.escala === "Comunal",
+    resaltar: "COD_EJE",
+    popup: p => [`${p.COD_EJE} · ${p.nombre}`, [["Capa", "PMC Comunal"], ["Código", p.COD_EJE], ["Comunas", p.comunas],
+      ["Macrozona", p.macrozona], ["Anteproyecto", p.anteproyec], ["Largo del tramo", km2(p.km_geom)]]] },
+  { id: "eva", fuente: "eva", grupo: "Plan Maestro de Ciclovías", nombre: "Factibilidad EVA", ancho: 3,
+    color: { campo: "factibilidad", items: [["Alta", "#0ca30c"], ["Par vial (Alta)", "#0ca30c", null], ["Media", "#fab219"],
+      ["Par vial (Media)", "#fab219", null], ["Baja", "#d03b3b"], ["Existente", "#2a78d6"], ["Propuesta", "#4a3aa7"]],
+      otro: "#a8a7a0", otroNombre: "Sin información" },
+    resaltar: "id",
+    popup: p => [`${p.id} · ${p.nombre}`, [["Factibilidad", p.factibilidad], ["Ranking", p.rank != null ? "#" + p.rank : null],
+      ["Puntaje", p.score], ["Escala", p.escala], ["Comunas", p.comunas], ["Costo estimado", p.costo_total_MCLP != null ?
+      fmt(p.costo_total_MCLP, 0) + " MM$" : null], ["Pendiente media / máx.", p.pend_media_pct != null ?
+      `${fmt(p.pend_media_pct)} % / ${fmt(p.pend_max_pct)} %` : null], ["Largo", km2(p.km_geom)], ["Comentario", p.explicacion]]] },
+  { id: "proy-ejec", fuente: "proyectadas", grupo: "Otras ciclovías", nombre: "Proyectadas otras carteras: en ejecución",
+    color: "#0b6e4f", ancho: 3.5, filtro: ["==", ["get", "ETAPA"], "ejecución"], f: p => p.ETAPA === "ejecución",
+    resaltar: "EJE_VIA", popup: p => popProy(p) },
+  { id: "proy-dis", fuente: "proyectadas", grupo: "Otras ciclovías", nombre: "Proyectadas otras carteras: en diseño",
+    color: "#1baf7a", ancho: 2.5, filtro: ["==", ["get", "ETAPA"], "diseño"], f: p => p.ETAPA === "diseño",
+    resaltar: "EJE_VIA", popup: p => popProy(p) },
+  { id: "proy-plan", fuente: "proyectadas", grupo: "Otras ciclovías", nombre: "Proyectadas otras carteras: planificadas",
+    color: "#1baf7a", ancho: 2, dash: [2, 1.5], filtro: ["==", ["get", "ETAPA"], "planificadas"], f: p => p.ETAPA === "planificadas",
+    resaltar: "EJE_VIA", popup: p => popProy(p) },
+  { id: "chimba", fuente: "chimba", grupo: "Ejes GORE por ejecutar", nombre: "Ruta La Chimba", color: MORADO_GORE, ancho: 4,
+    popup: p => [p.Eje || "Ruta La Chimba", [["Capa", "Ruta La Chimba (Eje GORE)"], ["Tramo", p.Tramo], ["Estado", p.estado],
+      ["Categoría vial", p.CateVial], ["Sentido de tránsito", p.SentTransi], ["N° pistas", p.NPistas], ["Largo", km2(p.km_geom)]]] },
+  { id: "mapocho", fuente: "mapocho", grupo: "Ejes GORE por ejecutar", nombre: "Mapocho Pedaleable", color: MORADO_GORE, ancho: 4,
+    popup: p => ["Mapocho Pedaleable", [["Capa", "Eje GORE"], ["Largo", km2(p.km_geom)]]] },
+  { id: "accesos-mapocho", fuente: "accesos_mapocho", grupo: "Ejes GORE por ejecutar", nombre: "Accesos Mapocho Pedaleable",
+    tipo: "circle", radio: 6, color: MORADO_GORE,
+    popup: p => ["Acceso Mapocho Pedaleable" + (p.id != null ? " " + p.id : ""), [["Capa", "Eje GORE"]]] },
+  { id: "alameda-t3", fuente: "alameda_t3", grupo: "Ejes GORE por ejecutar", nombre: "Alameda Tramo 3", color: MORADO_GORE, ancho: 4,
+    popup: p => [p.EJE_VIA || "Alameda Tramo 3", [["Capa", "Eje GORE"], ["Comuna", p.COMUNA], ["Tramo", unir(p.INICIO, p.FIN)],
+      ["Operación", p.CARAC_FUNC], ["Etapa", p.ETAPA_DET], ["Cartera", p.CARTERA], ["Normativa", p.NORMATIVA], ["Largo", km2(p.km_geom)]]] },
+  { id: "ferias", fuente: "ferias", grupo: "Contexto urbano", nombre: "Ferias libres y persas", ancho: 5.5, color: "#d6198a",
+    popup: p => [p.nombre, [["Tipo", p.tipo], ["Comuna", p.comuna], ["Ubicación", p.ubic], ["Días", p.diasTexto],
+      ["Horario", p.horario], ["Puestos", p.puestos != null ? fmt(p.puestos, 0) : null], ["Relación con ciclovía", p.relCiclovia]]] },
+  { id: "pasos", fuente: "pasos", grupo: "Contexto urbano", nombre: "Pasos a desnivel y túneles", ancho: 5.5, color: "#8b5a2b",
+    popup: p => [p.name || "Paso a desnivel", [["Estructura", p.estructura], ["Vía", p["vía"]]]] },
+  { id: "paraderos", fuente: "paraderos", grupo: "Contexto urbano", nombre: "Paraderos de bus", tipo: "square",
+    color: "#1f5fbf", minzoom: 13, nota: "visibles al acercarse",
+    popup: () => ["Paradero de bus", [["Fuente", "GTFS Red Metropolitana de Movilidad"]]] },
+  { id: "comunas", fuente: "comunas", grupo: "Contexto urbano", nombre: "Límites comunales", color: "#8f8e88", ancho: 1.2,
+    opacidad: 0.7, debajo: "ex-base", total: n => `${n} comunas`, capasExtra: ["comunas-et"],   // + etiquetas con el nombre   // debajo de todas las capas de ciclovías
+    popup: p => [p.COMUNA, [["Provincia", p.PROVINCIA], ["Código comunal", p.CUT]]] },
+  { id: "siniestros-grupos", fuente: "siniestros", grupo: "Siniestros en bicicleta 2020–2024", nombre: "Siniestros agrupados",
+    tipo: "cluster", capasExtra: ["siniestros-grupos-n", "siniestros-grupos-pt"],
+    nota: "los círculos agrupan siniestros cercanos (el número es la cantidad); clic en un círculo para acercarse. " +
+      "Al acercarse se ven los siniestros individuales según gravedad",
+    color: { campo: "severidad", items: [["fatal", "#67000d", "Fatal"], ["grave", "#cb181d", "Grave"],
+      ["lesion", "#fb6a4a", "Con lesionados"], ["danios", "#fcae91", "Sólo daños"]], otro: "#fcae91" },
+    popup: p => popSiniestro(p) },
+  { id: "siniestros-calor", fuente: "siniestros", grupo: "Siniestros en bicicleta 2020–2024", nombre: "Densidad de siniestros (kernel)",
+    tipo: "heatmap", nota: "ponderada por gravedad: un siniestro fatal pesa 9 veces uno con sólo daños" },
+].filter(c => REF[c.fuente]);
+// capas con popup (no el mapa de calor); en la agrupada, sólo los puntos individuales
+const CAPAS_CLIC = CAPAS_REF.filter(c => c.popup).map(c => c.tipo === "cluster" ? c.capasExtra[1] : c.id);
+const refDeCapa = id => CAPAS_REF.find(c => c.id === id || (c.capasExtra || []).includes(id));
+function popSiniestro(p) {
+  return [`Siniestro ${p.anio}: ${p.tipo_grupo}`, [["Gravedad", { fatal: "Fatal", grave: "Grave", lesion: "Con lesionados",
+    danios: "Sólo daños" }[p.severidad] || p.severidad], ["Tipo (registro original)", p.tipo], ["Comuna", p.comuna],
+    ["Lugar", p.lugar], ["Causa", p.causa], ["Ubicación", p.ubic],
+    ["Fallecidos / graves / menos graves / leves", `${p.fall} / ${p.grav} / ${p.meng} / ${p.leve}`]]];
+}
+// Agrupación (cluster): color y tamaño según cantidad de siniestros del grupo
+const ROJOS_GRUPO = ["#fcbba1", "#fb6a4a", "#de2d26", "#a50f15", "#67000d"], CORTES_GRUPO = [10, 50, 150, 400];
+const circulosGrupo = () => `<svg width="26" height="14"><circle cx="5" cy="9" r="3.5" fill="${ROJOS_GRUPO[1]}"/>
+  <circle cx="12.5" cy="8" r="4.5" fill="${ROJOS_GRUPO[3]}"/><circle cx="20.5" cy="7" r="5.5" fill="${ROJOS_GRUPO[4]}"/></svg>`;
+// Ícono cuadrado (7 px con borde blanco, dibujado al doble de resolución)
+function imagenCuadro(color, lado = 14, borde = 2) {
+  const cv = document.createElement("canvas"); cv.width = cv.height = lado;
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, lado, lado);
+  ctx.fillStyle = color; ctx.fillRect(borde, borde, lado - 2 * borde, lado - 2 * borde);
+  return ctx.getImageData(0, 0, lado, lado);
+}
+function popProy(p) {
+  return [p.EJE_VIA || "Ciclovía proyectada", [["Comuna", p.COMUNA], ["Tramo", unir(p.INICIO, p.FIN)], ["Tipo", p.TIPO],
+    ["Etapa", p.ETAPA_DET || p.Etapa_det || p.ETAPA], ["Cartera", p.CARTERA], ["Proyecto", p.NOMBRE_PRO], ["Normativa", p.NORMATIVA], ["Largo", km2(p.km_geom)]]];
+}
+const colorExpr = c => typeof c.color === "string" ? c.color :
+  ["match", ["get", c.color.campo], ...c.color.items.flatMap(([v, col]) => [v, col]), c.color.otro];
+const muestra = (color, ancho, dash) => `<svg width="26" height="10"><line x1="2" y1="5" x2="24" y2="5" stroke="${color}"
+  stroke-width="${ancho}" ${dash ? `stroke-dasharray="${dash.map(x => x * ancho).join(" ")}"` : 'stroke-linecap="round"'}/></svg>`;
+const punto = (color, r = 4) => `<svg width="26" height="10"><circle cx="13" cy="5" r="${r}" fill="${color}" stroke="#fff" stroke-width="1"/></svg>`;
+const cuadro = color => `<svg width="26" height="10"><rect x="9.5" y="1.5" width="7" height="7" fill="${color}" stroke="#fff" stroke-width="1"/></svg>`;
+const esPunto = c => ["circle", "square", "heatmap", "cluster"].includes(c.tipo);
+const RAMPA_CALOR = ["#fff3b0", "#fdc35a", "#f58a3c", "#d6452b", "#8e0c1e"];
+const degradado = () => `<svg width="26" height="10"><defs><linearGradient id="gcal">${RAMPA_CALOR.map((c, i) =>
+  `<stop offset="${i / (RAMPA_CALOR.length - 1)}" stop-color="${c}"/>`).join("")}</linearGradient></defs>
+  <rect x="1" y="1.5" width="24" height="7" rx="2" fill="url(#gcal)"/></svg>`;
+function totalCapa(c) {
+  const fs = REF[c.fuente].features.filter(x => !c.f || c.f(x.properties));
+  if (c.total) return c.total(fs.length);
+  return esPunto(c) ? fmt(fs.length, 0) : fmt(fs.reduce((s, x) => s + (x.properties.km_geom || 0), 0), 0) + " km";
+}
+function itemCapa(c) {
+  const sw = col => c.tipo === "heatmap" ? degradado() : c.tipo === "circle" || c.tipo === "cluster" ? punto(col) :
+    c.tipo === "square" ? cuadro(col) : muestra(col, c.ancho, c.dash);
+  const principal = !c.color || typeof c.color === "string" ? c.color : c.color.items[0][1];
+  if (c.tipo === "cluster") {   // muestra principal: círculos agrupados de distinto tamaño
+    const sub = `<div class="subley">` + c.color.items.map(([v, col, et]) => `<span>${punto(col)} ${et || v}</span>`).join("") + `</div>`;
+    return `<label><input type="checkbox" data-capa="${c.id}">${circulosGrupo()} ${c.nombre}<small>${totalCapa(c)}</small></label>
+${sub}${c.nota ? `<div class="notaCapa">${c.nota}</div>` : ""}`;
+  }
+  const sub = !c.color || typeof c.color === "string" ? "" : `<div class="subley">` + c.color.items.filter(i => i[2] !== null)
+    .map(([v, col, et]) => `<span>${sw(col)} ${et || v}</span>`).join("") +
+    (c.color.otroNombre ? `<span>${sw(c.color.otro)} ${c.color.otroNombre}</span>` : "") + `</div>`;
+  return `<label><input type="checkbox" data-capa="${c.id}">${sw(principal)} ${c.nombre}<small>${totalCapa(c)}</small></label>
+${sub}${c.nota ? `<div class="notaCapa">${c.nota}</div>` : ""}`;
+}
+// Grupos desplegables: los de esta lista parten abiertos, el resto plegado
+const GRUPOS_ABIERTOS = ["Análisis de red", "Plan Maestro de Ciclovías"];
+const grupoHTML = (g, cuerpo) => `<details class="grp" ${GRUPOS_ABIERTOS.includes(g) ? "open" : ""}>
+  <summary>${g}<span class="activas"></span></summary>${cuerpo}</details>`;
+document.getElementById("capas").innerHTML = grupoHTML("Análisis de red", `
+  <label><input type="checkbox" id="cAct" checked>${muestra(RAMP[1], 3)} Existentes activadas por el sistema</label>
+  <div class="subley on"><span>Gris más oscuro = más cerca del sistema (ver deslizador del panel izquierdo)</span></div>
+  <label><input type="checkbox" id="cBase">${muestra(AZUL_EXISTENTES, ANCHO_EXISTENTES)} Ciclovías existentes
+    <small>${fmt(D.red_existente.km, 0)} km</small></label>
+  <label><input type="checkbox" id="cOtros">${muestra("#b5b4ae", 2.5)} Otros sistemas (tenue)</label>
+  <label><input type="checkbox" id="cBrechas">${muestra("#0b0b0b", 2, [1, 1.5])} Brechas de conexión</label>
+  ${CAPAS_REF.filter(c => c.grupo === "Análisis de red").map(itemCapa).join("")}`) +   // capas de referencia de este grupo
+  [...new Set(CAPAS_REF.map(c => c.grupo))].filter(g => g !== "Análisis de red").map(g => grupoHTML(g,
+    CAPAS_REF.filter(c => c.grupo === g).map(itemCapa).join(""))).join("");
+// cuántas capas hay encendidas en cada grupo (se ve aunque el grupo esté plegado)
+function contarActivas() {
+  document.querySelectorAll("#capas details.grp").forEach(d => {
+    const n = d.querySelectorAll("input[type=checkbox]:checked").length;
+    d.querySelector(".activas").textContent = n ? `${n} activa${n > 1 ? "s" : ""}` : "";
+  });
+}
+document.querySelectorAll("#capas [data-capa]").forEach(i => i.onchange = () => {
+  const c = refDeCapa(i.dataset.capa);
+  [i.dataset.capa, ...(c?.capasExtra || [])].forEach(id => vis(id, i.checked));
+  const sub = i.closest("label").nextElementSibling;   // la leyenda por categoría se muestra sólo con la capa encendida
+  if (sub && sub.classList.contains("subley")) sub.classList.toggle("on", i.checked);
+  contarActivas();
+});
+document.getElementById("cAct").onchange = e => { vis("ex-act", e.target.checked); vis("ex-act-casing", e.target.checked); };
+document.querySelectorAll("#cBase, #cAct, #cOtros, #cBrechas").forEach(i => i.addEventListener("change", contarActivas));
+contarActivas();
+
+// Mostrar/ocultar el panel derecho (botón del panel y botón sobre el mapa)
+class ControlPanelDer {
+  onAdd() {
+    this.c = document.createElement("div");
+    this.c.className = "maplibregl-ctrl maplibregl-ctrl-group";
+    this.c.innerHTML = `<button class="ctl-der" title="Mostrar u ocultar capas y leyenda" aria-label="Capas y leyenda">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2" stroke-linecap="round">
+      <path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1" fill="#333"/><circle cx="4" cy="12" r="1" fill="#333"/>
+      <circle cx="4" cy="18" r="1" fill="#333"/></svg></button>`;
+    this.c.querySelector("button").onclick = () => panelDer(document.getElementById("panelDer").hidden);
+    return this.c;
+  }
+  onRemove() { this.c.remove(); }
+}
+map.addControl(new ControlPanelDer(), "top-right");
+function panelDer(mostrar) {
+  document.getElementById("panelDer").hidden = !mostrar;
+  document.querySelector(".ctl-der").setAttribute("aria-pressed", mostrar);
+  map.resize();
+}
+document.getElementById("ocultarDer").onclick = () => panelDer(false);
+panelDer(window.innerWidth >= 720);   // en pantallas chicas parte oculto
+// encuadre inicial según la capa de sistemas, ya con el tamaño final del mapa (el panel derecho le quita ancho)
+map.fitBounds(bbox(D.geo.sistemas), { padding: 40, animate: false });
+function marcarBase(base) {
+  baseActual = base;
+  document.querySelectorAll(".base-menu input").forEach(r => r.checked = r.value === base.id);
+}
+marcarBase(baseInicial);
+
+const sesionesGoogle = {};
+let avisoBase = 0;
+map.on("error", e => {
+  if (!String(e.sourceId || "").startsWith("base-") || Date.now() - avisoBase < 3000) return;
+  avisoBase = Date.now();
+  document.getElementById("mapaBaseHint").textContent =
+    `No cargan las imágenes de "${baseActual.nombre}" (${e.error?.message || "error de red"}).`;
+  document.querySelector(".base-menu").hidden = false;
+});
+
+async function ponerBase(base) {
+  const hint = document.getElementById("mapaBaseHint");
+  hint.textContent = "";
+  let capas = base.capas;
+  if (base.google) {
+    try {
+      capas = [{ tiles: [await tilesGoogle(base)], atr: "Mapa © Google", size: 256, max: 22 }];
+    } catch (err) {
+      await ponerBase(BASES[0]);
+      hint.textContent = "No se pudo cargar el mapa de Google: " + err.message;
+      document.querySelector(".base-menu").hidden = false;
+      return;
+    }
+  }
+  marcarBase(base);
+  // quitar mapa base anterior
+  for (const l of map.getStyle().layers.filter(l => l.id.startsWith("base-"))) map.removeLayer(l.id);
+  for (const s of Object.keys(map.getStyle().sources).filter(s => s.startsWith("base-"))) map.removeSource(s);
+  // el mapa base va debajo de la capa más baja del visor (límites comunales, o la red existente)
+  const debajoDe = [...CAPAS_REF.filter(c => c.debajo).map(c => c.id), "ex-base"].find(id => map.getLayer(id));
+  capas.forEach((c, i) => {
+    map.addSource(`base-${i}`, { type: "raster", tiles: c.tiles, tileSize: c.size || 256, maxzoom: c.max || 20,
+      attribution: c.atr });
+    map.addLayer({ id: `base-${i}`, type: "raster", source: `base-${i}` }, debajoDe);
+  });
+  // red de fondo más clara sobre mapas oscuros/satélite
+  if (map.getLayer("ex-base")) {
+    map.setPaintProperty("ex-base", "line-color", base.oscuro ? AZUL_EXISTENTES_OSCURO : AZUL_EXISTENTES);
+    map.setPaintProperty("sis-otros", "line-color", base.oscuro ? "#ffffff" : "#6e6d68");
+    map.setPaintProperty("sis-otros", "line-opacity", base.oscuro ? 0.55 : 0.35);
+    map.setPaintProperty("br", "line-color", base.oscuro ? "#fab219" : "#0b0b0b");
+  }
+}
+
+async function tilesGoogle(base) {
+  if (!sesionesGoogle[base.id] || sesionesGoogle[base.id].expira < Date.now() / 1000 + 300) {
+    const r = await fetch(`https://tile.googleapis.com/v1/createSession?key=${encodeURIComponent(GKEY)}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ language: "es-419", region: "CL", ...base.google }),
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error?.message || r.status);
+    sesionesGoogle[base.id] = { token: j.session, expira: +j.expiry };
+  }
+  return `https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${sesionesGoogle[base.id].token}&key=${encodeURIComponent(GKEY)}`;
+}
+
+const colorTipo = ["match", ["get", "tipo"], ...D.tipos.flatMap(t => [t.tipo, t.color]), "#898781"];
+const TRAZO = Object.fromEntries(["continuo", "guiones", "puntos"].map(k =>
+  [k, k === "continuo" ? ["!", ["in", ["get", "trazo"], ["literal", ["guiones", "puntos"]]]] : ["==", ["get", "trazo"], k]]));
+
+map.on("load", () => {
+  map.addSource("ex", { type: "geojson", data: D.geo.existentes, generateId: true });   // id = índice: geometría completa para el perfil
+  map.addSource("sis", { type: "geojson", data: D.geo.sistemas, generateId: true });
+  map.addSource("br", { type: "geojson", data: D.geo.brechas });
+
+  map.addLayer({ id: "ex-base", type: "line", source: "ex",
+    layout: { visibility: document.getElementById("cBase").checked ? "visible" : "none", "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": AZUL_EXISTENTES, "line-width": ANCHO_EXISTENTES } });
+  map.addLayer({ id: "sis-otros", type: "line", source: "sis",
+    paint: { "line-color": "#6e6d68", "line-width": 2.5, "line-opacity": 0.35 } });
+  for (const c of CAPAS_REF) {   // líneas de referencia: debajo de la red activada y los sistemas
+    if (!map.getSource(`ref-${c.fuente}`)) map.addSource(`ref-${c.fuente}`, { type: "geojson", data: REF[c.fuente], generateId: true });
+    if (esPunto(c)) continue;
+    map.addLayer({ id: c.id, type: "line", source: `ref-${c.fuente}`, ...(c.filtro ? { filter: c.filtro } : {}),
+      layout: { visibility: "none", "line-join": "round", ...(c.dash ? {} : { "line-cap": "round" }) },
+      paint: { "line-color": colorExpr(c), "line-width": c.ancho, "line-opacity": c.opacidad ?? 0.9,
+        ...(c.dash ? { "line-dasharray": c.dash } : {}) } }, c.debajo);
+  }
+  map.addLayer({ id: "ex-act-casing", type: "line", source: "ex",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#fff", "line-width": 5.5 } });
+  map.addLayer({ id: "ex-act", type: "line", source: "ex",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-width": 3 } });
+  map.addLayer({ id: "br", type: "line", source: "br",
+    layout: { visibility: "none", "line-cap": "round" },
+    paint: { "line-color": "#0b0b0b", "line-width": ["case", ["get", "une_fragmentos"], 2.5, 1.5],
+      "line-dasharray": [1, 1.5] } });
+  map.addLayer({ id: "sis-casing", type: "line", source: "sis",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#fff", "line-width": 9 } });
+  // sistemas: una capa por tipo de trazo (continuo / guiones / puntos), color según categoría
+  map.addLayer({ id: "sis-sel", type: "line", source: "sis",
+    layout: { "line-cap": "round", "line-join": "round" },
+    filter: TRAZO.continuo,
+    paint: { "line-color": colorTipo, "line-width": 5.5 } });
+  map.addLayer({ id: "sis-alt", type: "line", source: "sis",
+    layout: { "line-join": "round" },
+    filter: TRAZO.guiones,
+    paint: { "line-color": colorTipo, "line-width": 5.5, "line-dasharray": [1.6, 1] } });
+  map.addLayer({ id: "sis-pto", type: "line", source: "sis",
+    layout: { "line-cap": "round", "line-join": "round" },
+    filter: TRAZO.puntos,
+    paint: { "line-color": colorTipo, "line-width": 5.5, "line-dasharray": [0, 1.6] } });
+  for (const c of CAPAS_REF.filter(esPunto)) {   // puntos de referencia: encima de todo
+    if (c.tipo === "cluster") {
+      const src = `ref-${c.fuente}-grupos`;
+      map.addSource(src, { type: "geojson", data: REF[c.fuente], cluster: true, clusterRadius: 45, clusterMaxZoom: 15 });
+      const n = ["get", "point_count"];
+      map.addLayer({ id: c.id, type: "circle", source: src, filter: ["has", "point_count"], layout: { visibility: "none" },
+        paint: {
+          "circle-color": ["step", n, ROJOS_GRUPO[0], ...CORTES_GRUPO.flatMap((k, i) => [k, ROJOS_GRUPO[i + 1]])],
+          "circle-radius": ["step", n, 11, 10, 15, 50, 20, 150, 26, 400, 33],
+          "circle-stroke-color": "#fff", "circle-stroke-width": 1.5, "circle-opacity": 0.9 } });
+      map.addLayer({ id: c.capasExtra[0], type: "symbol", source: src, filter: ["has", "point_count"],
+        layout: { visibility: "none", "text-field": ["get", "point_count_abbreviated"], "text-size": 11.5,
+          "text-font": ["Montserrat Medium", "Open Sans Bold", "Noto Sans Regular"], "text-allow-overlap": true },
+        paint: { "text-color": ["step", n, "#67000d", 10, "#ffffff"] } });
+      map.addLayer({ id: c.capasExtra[1], type: "circle", source: src, filter: ["!", ["has", "point_count"]],
+        layout: { visibility: "none" },
+        paint: { "circle-color": colorExpr(c),
+          "circle-radius": ["match", ["get", "severidad"], "fatal", 7, "grave", 5.5, "lesion", 4.5, 3.5],
+          "circle-stroke-color": "#fff", "circle-stroke-width": 1, "circle-opacity": 0.95 } });
+      map.on("mouseenter", c.id, () => map.getCanvas().style.cursor = "zoom-in");
+      map.on("mouseleave", c.id, () => map.getCanvas().style.cursor = "");
+      continue;
+    }
+    if (c.tipo === "heatmap") {   // densidad kernel: debajo de la red activada y los sistemas
+      map.addLayer({ id: c.id, type: "heatmap", source: `ref-${c.fuente}`, layout: { visibility: "none" },
+        paint: {
+          "heatmap-weight": ["/", ["to-number", ["get", "peso"], 1], 9],
+          "heatmap-intensity": ["interpolate", ["linear"], ["zoom"], 9, 1.2, 15, 3],
+          "heatmap-radius": ["interpolate", ["linear"], ["zoom"], 9, 8, 12, 18, 15, 38],
+          "heatmap-color": ["interpolate", ["linear"], ["heatmap-density"], 0, "rgba(255,243,176,0)",
+            0.12, RAMPA_CALOR[0], 0.3, RAMPA_CALOR[1], 0.5, RAMPA_CALOR[2], 0.72, RAMPA_CALOR[3], 1, RAMPA_CALOR[4]],
+          "heatmap-opacity": ["interpolate", ["linear"], ["zoom"], 12, 0.85, 16, 0.55],
+        } }, "ex-act-casing");
+      continue;
+    }
+    if (c.tipo === "square") {
+      const img = `cuadro-${c.id}`;
+      if (!map.hasImage(img)) map.addImage(img, imagenCuadro(c.color), { pixelRatio: 2 });
+      map.addLayer({ id: c.id, type: "symbol", source: `ref-${c.fuente}`, minzoom: c.minzoom || 0,
+        layout: { visibility: "none", "icon-image": img, "icon-allow-overlap": true, "icon-ignore-placement": true } });
+      continue;
+    }
+    map.addLayer({ id: c.id, type: "circle", source: `ref-${c.fuente}`, minzoom: c.minzoom || 0,
+      layout: { visibility: "none" },
+      paint: { "circle-color": colorExpr(c), "circle-radius": c.radio || 3, "circle-stroke-color": "#fff",
+        "circle-stroke-width": 0.8, "circle-opacity": 0.9 } });
+  }
+
+  // etiquetas de comunas: un punto por comuna (centro interior del polígono), encima de todo; se encienden con la capa
+  if (map.getLayer("comunas")) {
+    map.addSource("comunas-et", { type: "geojson", data: { type: "FeatureCollection",
+      features: REF.comunas.features.map(f => ({ type: "Feature", properties: { nombre: nombreComuna(f.properties.COMUNA) },
+        geometry: { type: "Point", coordinates: centroInterior(f.geometry.coordinates) } })) } });
+    map.addLayer({ id: "comunas-et", type: "symbol", source: "comunas-et",
+      layout: { visibility: map.getLayoutProperty("comunas", "visibility") || "visible", "text-field": ["get", "nombre"],
+        "text-font": ["Montserrat Medium", "Open Sans Bold", "Noto Sans Regular"],
+        "text-size": ["interpolate", ["linear"], ["zoom"], 9, 10, 13, 13], "text-max-width": 7,
+        "text-letter-spacing": 0.02, "text-padding": 4 },
+      paint: { "text-color": "#52514e", "text-halo-color": "rgba(255,255,255,.9)", "text-halo-width": 1.6 } });
+  }
+
+  const editando = () => window.EDICION && window.EDICION.capa;   // editor.js: durante la edición no hay popups
+  for (const id of ["sis-sel", "sis-alt", "sis-pto", "ex-act", "br", "sis-otros", ...CAPAS_CLIC]) {
+    map.on("mouseenter", id, () => { if (!editando()) map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", id, () => { if (!editando()) map.getCanvas().style.cursor = ""; });
+  }
+  map.on("click", e => {
+    if (editando()) return;
+    if (medir.modo) return clicMedir(e);
+    if (modoSV) return abrirSV(e.lngLat, rumboCercano(e.point));
+    // clic en un círculo agrupado: acercar hasta que se separe
+    const capasGrupo = CAPAS_REF.filter(c => c.tipo === "cluster" && map.getLayoutProperty(c.id, "visibility") === "visible");
+    const g = capasGrupo.length && map.queryRenderedFeatures(e.point, { layers: capasGrupo.map(c => c.id) })[0];
+    if (g) {
+      map.getSource(g.source).getClusterExpansionZoom(g.properties.cluster_id)
+        .then(z => map.easeTo({ center: g.geometry.coordinates, zoom: z + 0.3 }));
+      return;
+    }
+    popup(e);
+  });
+  ponerBase(baseInicial);
+  render(true);
+});
+
+// "SAN JOSÉ DE MAIPO" → "San José de Maipo"
+const nombreComuna = n => String(n || "").toLowerCase().replace(/(^|\s)(\S)/g, (m, e, l) => e + l.toUpperCase())
+  .replace(/\s(De|Del)(?=\s)/g, m => m.toLowerCase());
+// Punto interior lejos de los bordes (aprox. "polo de inaccesibilidad"), para que la etiqueta quede dentro de la comuna
+function centroInterior(anillos) {
+  const ext = anillos[0];
+  const dentro = (x, y) => anillos.reduce((ins, r) => {
+    let c = false;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++)
+      if ((r[i][1] > y) !== (r[j][1] > y) && x < (r[j][0] - r[i][0]) * (y - r[i][1]) / (r[j][1] - r[i][1]) + r[i][0]) c = !c;
+    return ins !== c;   // dentro del exterior y fuera de los huecos
+  }, false);
+  const distBorde = (x, y) => {
+    let m = Infinity;
+    for (const r of anillos) for (let i = 0; i < r.length - 1; i++) {
+      const [ax, ay] = r[i], [bx, by] = r[i + 1], dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+      const t = L ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / L)) : 0;
+      m = Math.min(m, Math.hypot(x - ax - t * dx, y - ay - t * dy));
+    }
+    return m;
+  };
+  let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of ext) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  let mejor = null;
+  for (let ronda = 0; ronda < 3; ronda++) {   // grilla 16×16 y se refina alrededor del mejor punto
+    const sx = (x1 - x0) / 16, sy = (y1 - y0) / 16;
+    for (let i = 0; i <= 16; i++) for (let j = 0; j <= 16; j++) {
+      const x = x0 + i * sx, y = y0 + j * sy;
+      if (!dentro(x, y)) continue;
+      const d = distBorde(x, y);
+      if (!mejor || d > mejor.d) mejor = { x, y, d };
+    }
+    if (!mejor) return ext[0];
+    [x0, x1, y0, y1] = [mejor.x - 2 * sx, mejor.x + 2 * sx, mejor.y - 2 * sy, mejor.y + 2 * sy];
+  }
+  return [mejor.x, mejor.y];
+}
+
+// ---------- Controles
+const cont = document.getElementById("sistemas");
+D.sistemas.forEach(s => {
+  const b = document.createElement("button");
+  b.textContent = s.nombre; b.dataset.k = s.key;
+  if (s.key === "all") {
+    b.className = "todos";
+    // "Todos": marca todos; si ya están todos, vuelve a dejar sólo el primero
+    b.onclick = () => { estado.sel = new Set(estado.sel.size === ORDEN.length ? [ORDEN[0]] : ORDEN); render(true); };
+  } else {
+    b.onclick = () => {
+      if (estado.sel.has(s.key)) estado.sel.delete(s.key);
+      else estado.sel.add(s.key);
+      render(estado.sel.size > 0);
+    };
+  }
+  cont.appendChild(b);
+});
+{ // "Ninguno": oculta todos los sistemas y la red activada
+  const b = document.createElement("button");
+  b.textContent = "Ninguno"; b.dataset.k = "none"; b.className = "todos";
+  b.onclick = () => { estado.sel = new Set(); render(false); };
+  cont.appendChild(b);
+}
+segmento("modo", "m", m => {
+  estado.modo = m; const c = MODOS[m]; const r = document.getElementById("umbral");
+  Object.assign(r, { min: c.min, max: c.max, step: c.step, value: c.val }); estado.umbral = c.val; render(false);
+});
+document.getElementById("umbral").oninput = e => { estado.umbral = +e.target.value; render(false); };
+document.getElementById("cBase").onchange = e => vis("ex-base", e.target.checked);
+document.getElementById("cOtros").onchange = () => render(false);
+// capa de sistemas (los elegidos en el panel izquierdo): mostrar u ocultar; la leyenda se atenúa cuando está oculta
+const CAPAS_SIS = ["sis-casing", "sis-sel", "sis-alt", "sis-pto"];
+const verSistemas = () => {
+  const on = document.getElementById("cSis").checked;
+  CAPAS_SIS.forEach(id => vis(id, on));
+  document.getElementById("leyenda").classList.toggle("apagada", !on);
+};
+document.getElementById("cSis").onchange = verSistemas;
+map.on("load", verSistemas);
+document.getElementById("cBrechas").onchange = e => vis("br", e.target.checked);
+document.getElementById("toggle").onclick = () => {
+  const p = document.getElementById("panel"); p.classList.toggle("min");
+  document.getElementById("toggle").textContent = p.classList.contains("min") ? "Mostrar panel" : "Ocultar panel";
+  setTimeout(() => map.resize(), 50);
+};
+
+let timer = null;
+document.getElementById("play").onclick = () => {
+  const r = document.getElementById("umbral"), btn = document.getElementById("play");
+  if (timer) { clearInterval(timer); timer = null; btn.textContent = "▶"; return; }
+  btn.textContent = "❚❚"; r.value = r.min; estado.umbral = +r.min; render(false);
+  timer = setInterval(() => {
+    const v = +r.value + +r.step;
+    if (v > +r.max) { clearInterval(timer); timer = null; btn.textContent = "▶"; return; }
+    r.value = v; estado.umbral = v; render(false);
+  }, 450);
+};
+
+function segmento(id, attr, fn) {
+  document.querySelectorAll(`#${id} button`).forEach(b => b.onclick = () => {
+    document.querySelectorAll(`#${id} button`).forEach(x => x.setAttribute("aria-pressed", x === b));
+    fn(b.dataset[attr]);
+  });
+}
+function vis(id, on) { if (map.getLayer(id)) map.setLayoutProperty(id, "visibility", on ? "visible" : "none"); }
+
+// ---------- Render
+function render(encuadrar) {
+  if (vista !== "red") return;   // vista de detalle de un sistema: la red no se redibuja
+  const { modo, umbral } = estado;
+  const todos = estado.sel.size === ORDEN.length, varios = estado.sel.size > 1;
+  const key = claveCombo();
+  document.querySelectorAll("#sistemas button").forEach(b =>
+    b.setAttribute("aria-pressed", b.dataset.k === "all" ? todos : b.dataset.k === "none" ? estado.sel.size === 0 :
+      estado.sel.has(b.dataset.k)));
+  document.getElementById("umbralTxt").textContent =
+    modo === "d" ? (umbral === 0 ? "sólo contacto directo" : `hasta ${fmt(umbral)} km`) :
+                   (umbral === 1 ? "sólo tributarias directas" : `hasta ${umbral} conexiones`);
+  document.getElementById("modoAyuda").textContent = modo === "d" ?
+    "Muestra las ciclovías existentes a las que se llega desde el sistema recorriendo como máximo esa distancia por la red existente." :
+    "1 = ciclovías que tocan el sistema (tributarias directas); 2 = las que tocan a esas; 3 = las siguientes, y así sucesivamente. " +
+    "Cuenta tramos de la capa, no distancia: una calle dividida en varios tramos suma varias conexiones.";
+
+  // tramos activados: nivel >= 1 (los de nivel 0 son parte del sistema) y dentro del umbral
+  const h = minExpr("h"), val = minExpr(modo);
+  const filtroAct = ["all", [">=", h, 1], ["<", h, 9999], ["<=", val, umbral]];
+  const colorD = ["step", val, RAMP[0], 1, RAMP[1], 2, RAMP[2], 3, RAMP[3], 5, RAMP[4]];
+  const colorH = ["step", val, RAMP[0], 2, RAMP[1], 3, RAMP[2], 4, RAMP[3], 6, RAMP[4]];
+
+  if (map.getLayer("ex-act")) {
+    map.setFilter("ex-act", filtroAct); map.setFilter("ex-act-casing", filtroAct);
+    map.setPaintProperty("ex-act", "line-color", modo === "d" ? colorD : colorH);
+    const filtroSis = ["in", ["get", "skey"], ["literal", elegidos()]];
+    map.setFilter("sis-sel", ["all", filtroSis, TRAZO.continuo]);
+    map.setFilter("sis-alt", ["all", filtroSis, TRAZO.guiones]);
+    map.setFilter("sis-pto", ["all", filtroSis, TRAZO.puntos]);
+    map.setFilter("sis-casing", filtroSis);
+    map.setFilter("sis-otros", ["!", filtroSis]);
+    vis("sis-otros", document.getElementById("cOtros").checked && !todos);
+    if (encuadrar && estado.sel.size) {
+      const fs = D.geo.sistemas.features.filter(f => estado.sel.has(f.properties.skey));
+      map.fitBounds(bbox({ features: fs }), { padding: 60, duration: 700 });
+    }
+  }
+
+  // rampa (leyenda de activación)
+  const lbl = modo === "d" ? ["≤1 km", "1–2", "2–3", "3–5", ">5 km"] : ["1 conexión", "2", "3", "4–5", "6+"];
+  document.getElementById("ramp").innerHTML = RAMP.map((r, i) => `<div style="background:${r}" title="${lbl[i]}"></div>`).join("");
+  document.querySelector(".rampLbl").innerHTML = `<span>${lbl[0]}</span><span>${lbl[2]}</span><span>${lbl[4]}</span>`;
+
+  // indicadores
+  if (!estado.sel.size) {
+    document.getElementById("kpis").innerHTML = `<div class="kpi wide"><span>Ningún sistema seleccionado. Elige uno o más
+      sistemas para ver la red que activan y sus indicadores.</span></div>`;
+    document.getElementById("cmpPanel").hidden = true;
+    return;
+  }
+  const st = D.stats[key];
+  // se cuentan ciclovías (ejes con nombre distinto), no tramos de la capa
+  let kmAct = 0;
+  const ejesAct = new Set(), ejesTrib = new Set();
+  for (const f of D.geo.existentes.features) {
+    const p = f.properties, hh = minProp(p, "h"), vv = minProp(p, modo), eje = String(p.EJE_VIA).trim().toLowerCase();
+    if (hh == 1) ejesTrib.add(eje);
+    if (hh != null && hh >= 1 && vv != null && vv <= umbral) { kmAct += p.km; ejesAct.add(eje); }
+  }
+  const nCic = n => `${fmt(n, 0)} ${n === 1 ? "ciclovía" : "ciclovías"}`;
+  // km del sistema por tipo de ciclovía (en el orden de la leyenda)
+  const porTipo = {};
+  for (const f of D.geo.sistemas.features)
+    if (estado.sel.has(f.properties.skey)) porTipo[f.properties.tipo] = (porTipo[f.properties.tipo] || 0) + f.properties.km;
+  const tipos = D.tipos.filter(t => porTipo[t.tipo] > 0)
+    .concat(Object.keys(porTipo).filter(k => !tipoEstilo[k]).map(k => ({ tipo: k, etiqueta: k, color: "#898781" })));
+  const total = tipos.reduce((s, t) => s + porTipo[t.tipo], 0);
+  // trazos punteados o con guiones se rayan en la barra, para distinguirlos de su par del mismo color
+  const relleno = t => t.trazo === "puntos" || t.trazo === "guiones" ?
+    `repeating-linear-gradient(135deg, ${t.color} 0 3px, ${t.color}55 3px 6px)` : t.color;
+  const sis = varios ? "los sistemas" : "el sistema";
+  document.getElementById("kpis").innerHTML = `
+    <div class="kpi"><b>${fmt(st.km_sistema)} km</b><span>Sistema (${fmt(st.km_nuevos)} km nuevos · ${fmt(st.km_existentes_sistema)} km existentes)</span></div>
+    <div class="kpi"><b>${fmt(st.km_nivel1)} km</b><span>Tributarias directas (${nCic(ejesTrib.size)} a ≤ ${D.tolerancia_m} m)</span></div>
+    <div class="kpi"><b>${fmt(st.km_sistema + st.km_nivel1)} km</b><span>${varios ? "Sistemas" : "Sistema"} + tributarias
+      directas</span></div>
+    <div class="kpi"><b>${fmt(kmAct)} km</b><span>Red activada con el umbral actual (${nCic(ejesAct.size)})</span></div>
+    <div class="kpi wide"><span>Km de ${sis} por tipo de ciclovía</span>
+      <div class="barraTipos">${tipos.map(t => `<div style="flex:${porTipo[t.tipo]};background:${relleno(t)}"
+        title="${t.etiqueta}: ${fmt(porTipo[t.tipo])} km"></div>`).join("")}</div>
+      ${tipos.map(t => `<div class="filaTipo"><svg width="22" height="10"><line x1="2" y1="5" x2="20" y2="5" stroke="${t.color}"
+        stroke-width="4" ${TRAZO_SVG[t.trazo] || TRAZO_SVG.continuo}/></svg><span>${t.etiqueta}</span>
+        <b>${fmt(porTipo[t.tipo])} km</b><small>${fmt(porTipo[t.tipo] / total * 100, 0)} %</small></div>`).join("")}
+    </div>`;
+  compararSistemas(tipos, relleno);
+}
+
+// ---------- Comparación entre los sistemas elegidos (con 2 o más), en un panel desplegable sobre el mapa
+function compararSistemas(tipos, relleno) {
+  const panel = document.getElementById("cmpPanel"), keys = elegidos();
+  panel.hidden = keys.length < 2;
+  if (panel.hidden) return;
+  const { modo, umbral } = estado;
+  const filas = keys.map(k => {
+    const st = D.stats[k], porTipo = {}, ejesTrib = new Set(), ejesAct = new Set();
+    let kmAct = 0;
+    for (const f of D.geo.existentes.features) {
+      const p = f.properties, hh = p[`h_${k}`], vv = p[`${modo}_${k}`], eje = String(p.EJE_VIA).trim().toLowerCase();
+      if (hh == 1) ejesTrib.add(eje);
+      if (hh != null && hh >= 1 && vv != null && vv <= umbral) { kmAct += p.km; ejesAct.add(eje); }
+    }
+    for (const f of D.geo.sistemas.features)
+      if (f.properties.skey === k) porTipo[f.properties.tipo] = (porTipo[f.properties.tipo] || 0) + f.properties.km;
+    return { nombre: D.sistemas.find(s => s.key === k).nombre.replace(/^Sistema\s+/i, ""), st, porTipo,
+      trib: ejesTrib.size, kmAct, act: ejesAct.size };
+  });
+  const nCic = n => `${fmt(n, 0)} ${n === 1 ? "ciclovía" : "ciclovías"}`;
+  // columnas: cada una con su escala, común a todos los sistemas; se destaca el mayor valor
+  const cols = [
+    { cab: "Km del sistema por tipo", v: f => f.st.km_sistema, det: f => `${fmt(f.st.km_nuevos)} nuevos`, tipos: true },
+    { cab: "Tributarias directas", v: f => f.st.km_nivel1, det: f => nCic(f.trib) },
+    { cab: "Sistema + tributarias", v: f => f.st.km_sistema + f.st.km_nivel1 },
+    { cab: `Red activada (${document.getElementById("umbralTxt").textContent})`, v: f => f.kmAct, det: f => nCic(f.act) },
+  ];
+  cols.forEach(c => c.max = Math.max(...filas.map(c.v)) || 1);
+  window.cmpDatos = { filas, tipos, relleno };
+  const barra = (c, f, i) => c.tipos
+    ? `<div class="cmp-pista tipos" data-fila="${i}"><div style="width:${c.v(f) / c.max * 100}%">${tipos.filter(t => f.porTipo[t.tipo] > 0)
+        .map(t => `<div data-tipo="${t.tipo}" style="flex:${f.porTipo[t.tipo]};background:${relleno(t)}"></div>`)
+        .join("")}</div></div>`
+    : `<div class="cmp-pista"><div style="width:${c.v(f) / c.max * 100}%"></div></div>`;
+  document.getElementById("cmpResumen").textContent = `${filas.length} sistemas`;
+  document.getElementById("cmpCuerpo").innerHTML = `<div class="cmp-tabla">
+      <div class="cab">Sistema</div>${cols.map(c => `<div class="cab">${c.cab}</div>`).join("")}
+      ${filas.map((f, i) => `<div class="nom" title="${f.nombre}">${f.nombre}</div>` + cols.map(c =>
+        `<div class="${c.v(f) === c.max ? "max" : ""}"><div class="cmp-val"><b>${fmt(c.v(f))} km</b>${c.det ?
+          `<small>${c.det(f)}</small>` : ""}</div>${barra(c, f, i)}</div>`).join("")).join("")}
+    </div>
+    <div class="cmp-ley">${tipos.map(t => `<span><i style="background:${relleno(t)}"></i>${t.etiqueta}</span>`).join("")}</div>
+    <p class="cmp-nota">Cada sistema evaluado por separado. Cada columna usa su propia escala, común a todos los sistemas;
+      en negrita, el mayor valor. Pasa el mouse sobre la barra por tipo para ver el detalle.</p>`;
+}
+// ventana con el detalle de km por tipo al pasar el mouse por la barra de un sistema
+(() => {
+  const tip = document.createElement("div");
+  tip.id = "cmpTip"; tip.hidden = true; document.body.appendChild(tip);
+  const cuerpo = document.getElementById("cmpCuerpo");
+  cuerpo.addEventListener("mousemove", e => {
+    const pista = e.target.closest(".cmp-pista.tipos");
+    if (!pista || !window.cmpDatos) { tip.hidden = true; return; }
+    const { filas, tipos, relleno } = window.cmpDatos, f = filas[+pista.dataset.fila];
+    const activo = e.target.dataset.tipo, total = f.st.km_sistema;
+    tip.innerHTML = `<b>${f.nombre}</b><table>${tipos.filter(t => f.porTipo[t.tipo] > 0).map(t =>
+        `<tr class="${t.tipo === activo ? "on" : ""}"><td><i style="background:${relleno(t)}"></i>${t.etiqueta}</td>
+          <td>${fmt(f.porTipo[t.tipo])} km</td><td>${fmt(f.porTipo[t.tipo] / total * 100, 0)} %</td></tr>`).join("")}
+        <tr class="tot"><td>Total</td><td>${fmt(total)} km</td><td>100 %</td></tr></table>`;
+    tip.hidden = false;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.min(e.clientX + 14, innerWidth - w - 8) + "px";
+    tip.style.top = Math.max(8, e.clientY - h - 12) + "px";
+  });
+  cuerpo.addEventListener("mouseleave", () => tip.hidden = true);
+})();
+// desplegar / esconder: parte cerrado, para no tapar el mapa
+(() => {
+  const panel = document.getElementById("cmpPanel"), cab = document.getElementById("cmpCab"),
+    cuerpo = document.getElementById("cmpCuerpo");
+  const poner = abierto => { cab.setAttribute("aria-expanded", abierto); cuerpo.hidden = !abierto; panel.classList.toggle("cerrado", !abierto); };
+  poner(false);
+  cab.onclick = () => poner(cab.getAttribute("aria-expanded") !== "true");
+})();
+
+// ---------- Vista de detalle por sistema: factibilidad por tramo, puntos de conflicto y perfiles (Streetmix)
+// Datos: Visor_capas\factibilidad_sistemas\<cod>\ (los junta procesar_red.py en data/capas.js).
+const DETALLE = [   // cod = subcarpeta de factibilidad_sistemas; sistema = nombre en la capa de sistemas
+  { cod: "NS", nombre: "Norte Sur", sistema: "Sistema Norte Sur" },
+  { cod: "VM", nombre: "Vicuña Mackenna", sistema: "Sistema Vicuña Mackenna" },
+  { cod: "Bonilla", nombre: "Bonilla", sistema: "Sistema Bonilla" },
+  // vista combinada: junta los sistemas de "partes" en un mismo mapa (cod NSVM se mantiene por los enlaces ya compartidos)
+  { cod: "NSVM", nombre: "Sistemas consolidados", partes: ["NS", "VM", "Bonilla"] },
+];
+const FACT = [["Existente", "#2a78d6"], ["En diseño", "#b48ee6"], ["Alta", "#0ca30c"], ["Media", "#f2cd0f"], ["Baja", "#d03b3b"], ["Par vial", "#d4148c"]];
+const FACT_OTRO = "#a8a7a0", ROJO_CONF = "#d7191c";
+// Qué implica cada nivel de factibilidad (se muestra al hacer clic en la categoría del recuadro de km)
+const DEF_FACT = {
+  "Alta": "Viable ajustando anchos de pistas; usando platabandas disponibles y/o regulando los estacionamientos informales en las pistas",
+  "Media": "Eliminar estacionamientos; ajuste de anchos de pistas y/o pista ancha en vía unidireccional",
+  "Baja": "Eliminar 1 pista; zona de tránsito calmado y eliminación de estacionamientos",
+};
+const colorFact = v => (FACT.find(x => x[0] === v) || [null, FACT_OTRO])[1];
+const VACIO = { type: "FeatureCollection", features: [] };
+const FT = REF.fact_tramos || VACIO, FC = REF.fact_conflictos || VACIO, FP = REF.fact_perfiles || VACIO;
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const linkSeguro = u => typeof u === "string" && /^https:\/\//.test(u.trim()) ? u.trim() : null;
+let vista = "red", factSel = null;
+// recuadro de km por factibilidad: parte plegado en pantallas chicas para no tapar el mapa
+let factPlegado = innerWidth < 1100 || innerHeight < 760;
+
+// Orden de norte a sur: proyección sobre la dirección principal de los tramos del sistema.
+// Recorrido tipo "línea de metro": cada calle (eje del código del tramo) es una línea; sus tramos van de norte a sur
+// y los conflictos y perfiles se muestran como estaciones en el tramo más cercano.
+function prepararDetalle(d) {
+  if (d.partes) return;   // las vistas combinadas se arman después, con los sistemas ya preparados
+  d.skey = D.sistemas.find(s => s.nombre === d.sistema)?.key;
+  d.tramos = FT.features.filter(f => f.properties.sistema === d.cod);
+  d.conf = FC.features.filter(f => f.properties.sistema === d.cod);
+  d.perf = FP.features.filter(f => f.properties.sistema === d.cod);
+  if (!d.tramos.length) return;
+  const vertices = g => { const vs = []; (function w(c) { typeof c[0] === "number" ? vs.push(c) : c.forEach(w); })(g.coordinates); return vs; };
+  const vert = d.tramos.flatMap(f => vertices(f.geometry));
+  const lon0 = vert.reduce((s, v) => s + v[0], 0) / vert.length, lat0 = vert.reduce((s, v) => s + v[1], 0) / vert.length;
+  const kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110540;
+  const xy = v => [(v[0] - lon0) * kx, (v[1] - lat0) * ky];
+  let sxx = 0, syy = 0, sxy = 0;
+  for (const v of vert) { const [x, y] = xy(v); sxx += x * x; syy += y * y; sxy += x * y; }
+  const th = Math.atan2(2 * sxy, sxx - syy) / 2;
+  let u = [Math.cos(th), Math.sin(th)];
+  if (u[1] > 0) u = [-u[0], -u[1]];   // avanza hacia el sur
+  const proy = v => { const [x, y] = xy(v); return x * u[0] + y * u[1]; };
+  const ejes = {};
+  d.tramos.forEach((f, i) => {
+    const p = f.properties, ss = vertices(f.geometry).map(proy);
+    p._i = i; p._s0 = Math.min(...ss); p._s1 = Math.max(...ss);
+    p._con = /^\((?!alternativa)/i.test(p.tramo || "");   // conector corto entre calles paralelas, ej. "(Tarapacá) ..."
+    p._fact = (p.factibilidad || "").trim() || "Sin dato";
+    if (!String(p.tramo ?? "").trim()) p.tramo = "(sin nombre)";
+    // sin eje: se agrupa por nombre, y si tampoco tiene nombre va solo (así queda en su lugar del recorrido)
+    const clave = p.eje || (p.tramo !== "(sin nombre)" ? "·" + p.tramo : "#" + i);
+    const e = ejes[clave] ||= { eje: p.eje || "?", s0: Infinity, km: 0, tramos: [] };
+    e.s0 = Math.min(e.s0, p._s0); e.km += p.km_geom || 0; e.tramos.push(f);
+  });
+  d.ejes = Object.values(ejes).sort((a, b) => a.s0 - b.s0);
+  d.ejes.forEach(e => e.tramos.sort((a, b) => a.properties._s0 - b.properties._s0));
+  d.orden = d.ejes.flatMap(e => e.tramos);   // orden de la línea
+  d.orden.forEach((f, k) => f.properties._k = k);
+  // tramo más cercano a cada punto (distancia a los segmentos de la línea)
+  const distSeg = (p, a, b) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+    const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)) : 0;
+    return Math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy);
+  };
+  const partes = f => f.geometry.type === "MultiLineString" ? f.geometry.coordinates : [f.geometry.coordinates];
+  for (const f of [...d.conf, ...d.perf]) {
+    const p = f.properties, q = xy(f.geometry.coordinates);
+    let mejor = null, dm = Infinity;
+    for (const t of d.tramos) for (const parte of partes(t)) for (let i = 1; i < parte.length; i++) {
+      const dd = distSeg(q, xy(parte[i - 1]), xy(parte[i]));
+      if (dd < dm) { dm = dd; mejor = t.properties; }
+    }
+    p._s = proy(f.geometry.coordinates);
+    p._ti = mejor ? mejor._i : null; p._k = mejor ? mejor._k : Infinity;
+    p._tramo = mejor ? mejor.tramo : null; p._eje = mejor ? mejor.eje : null;
+  }
+  const porLinea = (a, b) => a.properties._k - b.properties._k || a.properties._s - b.properties._s;
+  d.conf.sort(porLinea).forEach((f, i) => f.properties.n = i + 1);   // numerados en el orden del recorrido
+  d.perf.forEach(f => { const p = f.properties; p.num ??= p.name; p.titulo ??= "Perfil " + p.name; });
+  d.perf.sort((a, b) => String(a.properties.num).localeCompare(String(b.properties.num), "es", { numeric: true }));
+}
+DETALLE.forEach(prepararDetalle);
+// Vistas combinadas: cada sistema conserva su orden y numeración; se muestran uno después del otro
+DETALLE.filter(d => d.partes).forEach(d => {
+  d.subs = d.partes.map(c => DETALLE.find(x => x.cod === c)).filter(Boolean);
+  d.tramos = d.subs.flatMap(s => s.tramos);
+  d.conf = d.subs.flatMap(s => s.conf);
+  d.perf = d.subs.flatMap(s => s.perf);
+});
+// Emplazamiento (trazado completo del KMZ) de un sistema: REF.emplaz_<cod>; sólo en la pestaña de ese sistema
+DETALLE.filter(d => !d.partes && REF["emplaz_" + d.cod]).forEach(d =>
+  d.emplaz = REF["emplaz_" + d.cod].features.map(f => ({ ...f, properties: { ...f.properties, sistema: d.cod } })));
+let verEmplaz = false, verTramosSis = true, verConf = true, verPerf = true;   // capas del sistema que se prenden/apagan (pestañas con emplazamiento)
+const detActual = () => DETALLE.find(x => x.cod === vista);
+const sisApagados = new Set();   // vista combinada: sistemas apagados con su interruptor
+const subsDe = d => d.subs ? d.subs.filter(s => !sisApagados.has(s.cod)) : [d];
+const filtroSisDe = d => d.partes ? ["in", ["get", "sistema"], ["literal", subsDe(d).map(s => s.cod)]] :
+  ["==", ["get", "sistema"], d.cod];
+// filtros de las capas del sistema (se vuelven a aplicar al prender / apagar un sistema en la vista combinada)
+function filtrarDet(d) {
+  const deSis = filtroSisDe(d);
+  CAPAS_DET.forEach(id => map.getLayer(id) &&
+    map.setFilter(id, id === "det-hover" ? ["all", deSis, ["==", ["get", "_i"], -1]] : deSis));
+}
+
+// Pestañas (sobre el mapa)
+document.getElementById("vistas").innerHTML = `<button data-v="red" role="tab">Red Sistemas</button>` +
+  DETALLE.map(d => `<button data-v="${d.cod}" role="tab" title="${d.partes ? "" : "Sistema "}${esc(d.nombre)}">${   // nombre corto: "S. Norte Sur"
+    d.partes ? "S. " + esc(d.nombre.replace(/^Sistemas\s+/i, "").replace(/^./, c => c.toUpperCase())) : "S. " + esc(d.nombre)}</button>`).join("");
+document.querySelectorAll("#vistas button").forEach(b => b.onclick = () => {
+  vista = b.dataset.v; factSel = null;
+  history.replaceState(null, "", vista === "red" ? location.pathname + location.search : "#" + vista);
+  aplicarVista(true);
+});
+if (DETALLE.some(d => d.cod === location.hash.slice(1))) vista = location.hash.slice(1);
+
+const CAPAS_RED = ["ex-act", "ex-act-casing", "br", "sis-otros", ...CAPAS_SIS];
+const CAPAS_DET = ["det-hover", "det-casing", "det-tramos", "det-conf", "det-conf-n", "det-perf", "det-perf-n"];
+{ // recuadro de km por factibilidad: a la columna de controles de abajo a la izquierda (debajo del perfil de elevación)
+  const ley = document.getElementById("factLey");
+  ley.classList.add("maplibregl-ctrl");
+  map.getContainer().querySelector(".maplibregl-ctrl-bottom-left").appendChild(ley);
+}
+// Capas del grupo "Análisis de red" (panel derecho): se apagan al entrar a un sistema y se restauran al volver a la red
+let guardadoRed = null;
+function apagarAnalisisRed() {
+  if (guardadoRed) return;
+  const ins = [...document.querySelectorAll("#capas details.grp:first-of-type input[type=checkbox]")];
+  guardadoRed = ins.map(i => [i, i.checked]);
+  ins.forEach(i => { if (i.checked) { i.checked = false; i.dispatchEvent(new Event("change")); } });
+}
+function restaurarAnalisisRed() {
+  if (!guardadoRed) return;
+  guardadoRed.forEach(([i, c]) => { if (i.checked !== c) { i.checked = c; i.dispatchEvent(new Event("change")); } });
+  guardadoRed = null;
+}
+function aplicarVista(encuadrar) {
+  const d = detActual();
+  if (d) apagarAnalisisRed(); else restaurarAnalisisRed();
+  document.querySelectorAll("#vistas button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === vista));
+  document.getElementById("vistaRed").hidden = !!d;
+  document.getElementById("vistaSis").hidden = !d;
+  document.getElementById("factLey").hidden = !d || !d.tramos.length;
+  document.getElementById("leyRed").hidden = !!d;
+  document.getElementById("leySis").hidden = !d;
+  document.getElementById("tituloLey").textContent = d ? "Simbología del sistema" : "Categorías del sistema";
+  if (d) leyendaSis(d);
+  if (d) { renderSis(d); document.getElementById("cmpPanel").hidden = true; }
+  if (!map.getLayer("det-tramos")) return;   // el mapa aún no termina de cargar: se aplica en su "load"
+  if (!d) {
+    CAPAS_DET.forEach(id => vis(id, false)); vis("det-emplaz", false); vis("det-emplaz-casing", false);
+    const act = document.getElementById("cAct").checked;
+    vis("ex-act", act); vis("ex-act-casing", act); vis("br", document.getElementById("cBrechas").checked);
+    verSistemas(); render(encuadrar);
+    return;
+  }
+  CAPAS_RED.forEach(id => vis(id, false));
+  filtrarDet(d);
+  CAPAS_DET.forEach(id => vis(id, true));
+  if (!verConf) ["det-conf", "det-conf-n"].forEach(id => vis(id, false));
+  if (!verPerf) ["det-perf", "det-perf-n"].forEach(id => vis(id, false));
+  if (map.getLayer("det-emplaz")) {
+    ["det-emplaz", "det-emplaz-casing"].forEach(id => {
+      map.setFilter(id, ["==", ["get", "sistema"], d.emplaz ? d.cod : ""]); vis(id, !!d.emplaz && verEmplaz);
+    });
+    if (d.emplaz && !verTramosSis) ["det-tramos", "det-casing"].forEach(id => vis(id, false));
+  }
+  pintarFactSel();
+  if (encuadrar) {
+    const fs = d.tramos.length ? d.tramos : D.geo.sistemas.features.filter(f => f.properties.skey === d.skey);
+    if (fs.length) map.fitBounds(bbox({ features: fs }), { padding: 50, duration: 700 });
+  }
+}
+
+// Leyenda del panel derecho en la vista de sistema: tramos por factibilidad, conflictos y perfiles (igual que en el mapa)
+function leyendaSis(d) {
+  const linea = c => `<svg width="34" height="12"><line x1="4" y1="6" x2="30" y2="6" stroke="#fff" stroke-width="8.5"
+    stroke-linecap="round"/><line x1="4" y1="6" x2="30" y2="6" stroke="${c}" stroke-width="5" stroke-linecap="round"/></svg>`;
+  const circulo = (fondo, txt) => `<svg width="34" height="20"><circle cx="17" cy="10" r="9" fill="${fondo}" stroke="#fff"
+    stroke-width="2"/><text x="17" y="13.5" text-anchor="middle" font-size="9.5" font-weight="700" fill="#fff"
+    font-family="system-ui, sans-serif">${txt}</text></svg>`;
+  const item = (sim, nom, def) => `<div class="ley">${sim}<div><b>${nom}</b>${def ? `<span class="def">${def}</span>` : ""}</div></div>`;
+  const usadas = new Set([...d.tramos.map(f => f.properties._fact),   // incluye las del emplazamiento
+    ...(d.emplaz || []).map(f => f.properties.factibilidad || "Sin dato")]);
+  const cats = FACT.filter(([k]) => usadas.has(k)).concat([...usadas].filter(k => !FACT.some(x => x[0] === k)).map(k => [k, FACT_OTRO]));
+  document.getElementById("leySis").innerHTML = d.tramos.length ?
+    `<p class="ayuda" style="margin:2px 0 4px">Tramos de los ejes según factibilidad</p>` +
+    cats.map(([k, c]) => item(linea(c), esc(k))).join("") +
+    `<label class="ley lPunto"><input type="checkbox" id="cConf" ${verConf ? "checked" : ""}>${circulo(ROJO_CONF, "1")}
+      <div><b>Punto de conflicto</b></div></label>
+    <label class="ley lPunto"><input type="checkbox" id="cPerf" ${verPerf ? "checked" : ""}>${circulo("#111", "01")}
+      <div><b>Pin de perfil de calle</b></div></label>` +
+    (d.emplaz ? `<div class="lEmplaz"><p class="ayuda" style="margin:0 0 2px">Capas del sistema (mismos colores de
+      factibilidad, distinta geometría)</p>
+      <label class="ley"><input type="checkbox" id="cTramosSis" ${verTramosSis ? "checked" : ""}><div><b>Sistema
+        ${esc(d.nombre)}</b><span class="def">Tramos del análisis de factibilidad</span></div></label>
+      <label class="ley"><input type="checkbox" id="cEmplaz" ${verEmplaz ? "checked" : ""}><div><b>Emplazamiento</b>
+        <span class="def">Trazado completo del sistema (KMZ)</span></div></label></div>` : "") :
+    `<p class="ayuda">Este sistema aún no tiene análisis de factibilidad.</p>`;
+  document.getElementById("cConf")?.addEventListener("change", e => {
+    verConf = e.target.checked; ["det-conf", "det-conf-n"].forEach(id => vis(id, verConf));
+  });
+  document.getElementById("cPerf")?.addEventListener("change", e => {
+    verPerf = e.target.checked; ["det-perf", "det-perf-n"].forEach(id => vis(id, verPerf));
+  });
+  document.getElementById("cEmplaz")?.addEventListener("change", e => {
+    verEmplaz = e.target.checked; ["det-emplaz", "det-emplaz-casing"].forEach(id => vis(id, verEmplaz));
+  });
+  document.getElementById("cTramosSis")?.addEventListener("change", e => {
+    verTramosSis = e.target.checked; ["det-tramos", "det-casing"].forEach(id => vis(id, verTramosSis));
+  });
+}
+
+// Panel izquierdo de la vista de sistema
+function renderSis(d) {
+  const el = document.getElementById("vistaSis");
+  if (!d.tramos.length) {
+    el.innerHTML = `<h2>Sistema ${esc(d.nombre)}</h2><div class="kpi wide"><span>Aún no hay análisis de factibilidad para este
+      sistema. Para agregarlo, crea la carpeta <strong>Visor_capas\\factibilidad_sistemas\\${esc(d.cod)}</strong> con
+      <strong>factibilidad_tramos_${esc(d.cod)}.geojson</strong>, <strong>puntos_conflictos.geojson</strong> y
+      <strong>pines_perfiles_${esc(d.cod)}.geojson</strong>, y ejecuta <strong>procesar_red.py</strong>.</span></div>`;
+    return;
+  }
+  const km = {}, tramosOn = subsDe(d).flatMap(s => s.tramos);
+  tramosOn.forEach(f => km[f.properties._fact] = (km[f.properties._fact] || 0) + (f.properties.km_geom || 0));
+  const cats = FACT.map(x => x[0]).filter(k => km[k] > 0).concat(Object.keys(km).filter(k => !FACT.some(x => x[0] === k)));
+  const total = Object.values(km).reduce((a, b) => a + b, 0);
+  const pct = k => fmt(km[k] / total * 100, 0);
+  // km por factibilidad: recuadro fijo sobre el mapa (esquina inferior izquierda)
+  const ley = document.getElementById("factLey");
+  ley.classList.toggle("conSel", !!factSel);
+  ley.classList.toggle("plegado", factPlegado);
+  ley.innerHTML = `<div class="factCab"><span>${factPlegado ? `Km por factibilidad · <b>${fmt(total)} km</b>` :
+      `Km por factibilidad · ${factSel ? "mostrando sólo una categoría" : "clic para destacar en el mapa"}`}</span>${
+      factSel && !factPlegado ? `<button class="verTodas" title="Quitar la selección (Esc)">✕ Ver todas</button>` : ""}<button
+      class="plegar" aria-expanded="${!factPlegado}" title="${factPlegado ? "Desplegar" : "Esconder"} el recuadro">${
+      factPlegado ? "▴" : "▾"}</button></div>
+    <div class="factCuerpo"><div class="barraTipos">${cats.map(k => `<div data-f="${esc(k)}" style="flex:${km[k]};background:${colorFact(k)}"
+      title="${esc(k)}: ${fmt(km[k])} km"></div>`).join("")}</div>
+    ${cats.map(k => `${k === cats.find(c => NUEVOS.includes(c)) ? `<div class="factSub">Tramos nuevos según factibilidad</div>` : ""}<button class="filaFact" data-f="${esc(k)}" aria-pressed="${factSel === k}"
+      title="${factSel === k ? "Clic para quitar la selección" : "Clic para destacar en el mapa"}"><i style="background:${
+      colorFact(k)}"></i><span>${esc(k)}${FACT.some(x => x[0] === k) ? "" : " <em>(categoría no estándar)</em>"}</span>
+      <b>${fmt(km[k])} km</b><small>${pct(k)} %</small><u aria-hidden="true">✕</u></button>${factSel === k && DEF_FACT[k] ?
+      `<p class="defFact" style="--c:${colorFact(k)}">${esc(DEF_FACT[k])}</p>` : ""}`).join("")}</div>`;
+  ley.querySelector(".plegar").onclick = () => { factPlegado = !factPlegado; renderSis(d); };
+  ley.querySelectorAll(".filaFact, .barraTipos div").forEach(b => b.onclick = () =>
+    elegirFact(factSel === b.dataset.f ? null : b.dataset.f));
+  ley.querySelector(".verTodas")?.addEventListener("click", () => elegirFact(null));
+  ley.querySelectorAll(".barraTipos div").forEach(b => b.classList.toggle("dim", !!factSel && b.dataset.f !== factSel));
+  const subs = subsDe(d).filter(s => s.tramos.length);
+  const kmDe = s => s.tramos.reduce((a, f) => a + (f.properties.km_geom || 0), 0);
+  const nOn = subs.length, nTot = d.subs?.length;
+  el.innerHTML = `<h2>${d.partes ? "" : "Sistema "}${esc(d.nombre)}</h2>
+    <div class="kpis">
+      <div class="kpi wide"><b>${fmt(total)} km</b><span>${d.partes ? (nOn === nTot ? "Sistemas en conjunto" :
+        nOn ? "Sólo los sistemas prendidos" : "Ningún sistema prendido") : "Sistema " + esc(d.nombre) + " completo"}
+        (${tramosOn.length} tramos)</span></div>
+      ${d.partes ? d.subs.map(s => `<button class="kpi sisOn" data-s="${s.cod}" aria-pressed="${!sisApagados.has(s.cod)}"
+        title="Clic para ${sisApagados.has(s.cod) ? "prender" : "apagar"} este sistema"><i></i><b>${fmt(kmDe(s))} km</b>
+        <span>${esc(s.nombre)} (${s.tramos.length} tramos)</span></button>`).join("") : ""}
+    </div>
+    ${d.partes ? `<p class="ayuda" style="margin:6px 0 0">Clic en un sistema para prenderlo o apagarlo en el mapa.</p>` : ""}
+    ${kmEjesNuevos(d, subs)}
+    <h2>Recorrido de norte a sur</h2>
+    <p class="ayuda" style="margin:-4px 0 6px"><span class="badge conf mini">1</span> conflicto
+      <span class="badge perf mini">01</span> perfil · clic en una fila para verla en el mapa</p>
+    ${subs.map(s => `${d.partes ? `<h3 class="mSis">Sistema ${esc(s.nombre)}</h3>` : ""}
+      <div class="metro" data-s="${s.cod}">${s.ejes.map(e => metroEje(s, e)).join("")}</div>`).join("")}
+    <p class="nota">Tramos ordenados de norte a sur, agrupados por calle. Los conflictos y perfiles se ubican en el tramo
+      más cercano. Fuente: Visor_capas\\factibilidad_sistemas\\${subs.map(s => esc(s.cod)).join(", ")}.</p>`;
+  const marcar = (cod, i) => map.getLayer("det-hover") && map.setFilter("det-hover", ["all",
+    ["==", ["get", "sistema"], cod || ""], ["==", ["get", "_i"], i ?? -1]]);   // sólo ese tramo (hay nombres repetidos)
+  el.querySelectorAll(".mFila").forEach(r => {
+    const s = DETALLE.find(x => x.cod === r.closest(".metro").dataset.s);
+    const f = r.dataset.t != null ? s.tramos[+r.dataset.t] : r.dataset.c != null ? s.conf[+r.dataset.c] : s.perf[+r.dataset.p];
+    const tramo = s.tramos[r.dataset.t != null ? +r.dataset.t : f.properties._ti];
+    r.onmouseenter = () => marcar(s.cod, tramo?.properties._i);
+    r.onmouseleave = () => marcar(null);
+    r.onclick = ev => { if (!ev.target.closest("a")) irA(f); };
+  });
+  el.querySelectorAll(".sisOn").forEach(b => b.onclick = () => {   // prender / apagar un sistema (vista combinada)
+    const c = b.dataset.s;
+    sisApagados.has(c) ? sisApagados.delete(c) : sisApagados.add(c);
+    renderSis(d); filtrarDet(d);
+  });
+}
+// Recuadro del panel derecho: km de ejes nuevos (factibilidad Alta, Media y Baja) de los sistemas prendidos
+const NUEVOS = ["Alta", "Media", "Baja"];
+const COSTO_KM_MM = 22;   // costo referencial por km de ciclovía nueva, en millones de pesos chilenos
+const fmtCosto = km => "$" + Math.round(km * COSTO_KM_MM).toLocaleString("es-CL") + " millones";
+function kmEjesNuevos(d, subs) {
+  const kmNuevo = fs => fs.reduce((a, f) => a + (NUEVOS.includes(f.properties._fact) ? f.properties.km_geom || 0 : 0), 0);
+  const tramos = subs.flatMap(s => s.tramos);
+  const porCat = NUEVOS.map(k => [k, tramos.reduce((a, f) => a + (f.properties._fact === k ? f.properties.km_geom || 0 : 0), 0)]);
+  const fila = (ico, nom, km) => `<div class="knFila">${ico}<span>${nom}</span><em>${fmt(km)} km</em></div>`;
+  const kmN = kmNuevo(tramos);
+  return `<div id="kmNuevos" class="kpi"><div class="knCab"><b>${fmt(kmN)} km</b>
+      <span class="knCosto" title="${fmt(kmN)} km × $${COSTO_KM_MM} millones por km">${fmtCosto(kmN)}<small>costo estimado ($${COSTO_KM_MM} millones/km)</small></span></div>
+    <span>de tramos nuevos</span>
+    <div class="knLista"><div class="knSub">Tramos nuevos según factibilidad</div>${porCat.map(([k, km]) => fila(`<i style="background:${colorFact(k)}"></i>`, k, km)).join("")}</div>
+    ${d.partes && subs.length > 1 ? `<div class="knLista">${subs.map(s => fila("<i></i>", esc(s.nombre),
+      kmNuevo(s.tramos))).join("")}</div>` : ""}</div>`;
+}
+function metroEje(d, e) {
+  const est = (lista, ti) => lista.filter(f => f.properties._ti === ti);
+  return `<div class="mCorte"></div>` + e.tramos.map(f => {   // corte breve entre calles, sin rótulo
+    const p = f.properties, c = colorFact(p._fact), dim = factSel && p._fact !== factSel ? " dim" : "";
+    return `<div class="mFila mTramo${dim}${p._con ? " con" : ""}" data-t="${p._i}" style="--c:${c}" title="${esc(p.name)}">
+        <span class="mLin"></span><span class="mNom">${p._con ? "↔ " : ""}${esc(p.tramo || p.name)}</span>
+        <span class="mFac">${esc(p._fact)}</span><span class="mKm">${fmt(p.km_geom || 0)}</span></div>` +
+      est(d.conf, p._i).map(cf => `<div class="mFila mEst${dim}" data-c="${d.conf.indexOf(cf)}" style="--c:${c}">
+        <span class="mLin"><span class="badge conf">${cf.properties.n}</span></span>
+        <span class="mNom">${esc(cf.properties.descripcion || "Punto de conflicto")}</span></div>`).join("") +
+      est(d.perf, p._i).map(pf => `<div class="mFila mEst${dim}" data-p="${d.perf.indexOf(pf)}" style="--c:${c}">
+        <span class="mLin"><span class="badge perf">${esc(pf.properties.num)}</span></span>
+        <span class="mNom">${esc(pf.properties.titulo)}${enlacesPerfil(pf.properties)}</span></div>`).join("");
+  }).join("");
+}
+// Perfiles de un pin: "Proyectado" si hay uno solo; "Proyectado A" y "B" si hay dos
+function perfilesPin(p) {
+  const a = linkSeguro(p.perfil_proy_A), b = linkSeguro(p.perfil_proy_B);
+  return [["Existente", linkSeguro(p.perfil_existente)],
+    ...(a && b ? [["Proyectado A", a], ["Proyectado B", b]] : [["Proyectado", a || b]])].filter(x => x[1]);
+}
+function enlacesPerfil(p) {
+  const l = perfilesPin(p);
+  return `<div class="enlaces">${l.length ? l.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener"
+    title="Abrir en Streetmix">${t} ↗</a>`).join("") : `<span class="falta">sin enlaces</span>`}</div>`;
+}
+// Elegir / quitar la categoría destacada (recuadro de km y trazado del mapa)
+function elegirFact(k) {
+  const d = detActual();
+  if (!d || factSel === k) return;
+  factSel = k; renderSis(d); pintarFactSel();
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape" && factSel) elegirFact(null); });
+function pintarFactSel() {
+  if (!map.getLayer("det-tramos")) return;
+  const op = factSel ? ["case", ["==", ["get", "_fact"], factSel], 1, 0.15] : 1;
+  map.setPaintProperty("det-tramos", "line-opacity", op);
+  map.setPaintProperty("det-casing", "line-opacity", op);
+  if (map.getLayer("det-emplaz")) {   // el emplazamiento también se destaca por categoría
+    const opE = factSel ? ["case", ["==", ["get", "factibilidad"], factSel], 1, 0.15] : 1;
+    map.setPaintProperty("det-emplaz", "line-opacity", opE);
+    map.setPaintProperty("det-emplaz-casing", "line-opacity", opE);
+  }
+}
+// Lleva el mapa a un elemento (tramo o punto) y abre su ventana
+function irA(f) {
+  const g = f.geometry, punto = g.type === "Point";
+  let ll = g.coordinates;
+  if (!punto) {
+    const vs = []; (function w(c) { typeof c[0] === "number" ? vs.push(c) : c.forEach(w); })(g.coordinates);
+    ll = vs[Math.floor(vs.length / 2)];
+    map.fitBounds(bbox({ features: [f] }), { padding: 80, maxZoom: 17, duration: 700 });
+  } else map.flyTo({ center: ll, zoom: Math.max(map.getZoom(), 16.5), duration: 700 });
+  map.once("moveend", () => popup({ point: map.project(ll), lngLat: maplibregl.LngLat.convert(ll) }));
+}
+function htmlDet(id, p) {
+  const nom = DETALLE.find(x => x.cod === p.sistema)?.nombre || p.sistema;
+  if (id === "det-emplaz") return `<b>${esc(p.name || "Tramo")}</b>${tabla([["Capa", "Emplazamiento"], ["Sistema", nom],
+    ["Eje", p.eje], ["Factibilidad", p.factibilidad], ["Largo", km2(p.km_geom)]])}`;
+  if (id === "det-tramos") return `<b>${esc(p.tramo || p.name)}</b>${tabla([["Sistema", nom],
+    ["Factibilidad", p.factibilidad || "Sin dato"], ["Largo", km2(p.km_geom)], ["Código", p.name]])}`;
+  if (id.startsWith("det-conf")) return `<b>Conflicto ${p.n}: ${esc(p.descripcion || "")}</b>${tabla([["Sistema", nom],
+    ["Tramo cercano", p._tramo]])}`;
+  // perfiles: mismas filas de la tabla, con el enlace a Streetmix como valor
+  const filas = [["Sistema", esc(nom)], ["Tramo cercano", esc(p._tramo)], ...perfilesPin(p).map(([t, u]) =>
+    [`Perfil ${t.toLowerCase()}`, `<a href="${esc(u)}" target="_blank" rel="noopener" title="${esc(u)}">Abrir en Streetmix ↗</a>`])];
+  return `<b>${esc(p.titulo || "Perfil " + p.name)}</b><table>${filas.filter(r => r[1]).map(r =>
+    `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`).join("")}</table>`;
+}
+
+// Capas del mapa de la vista de sistema (encima de todo; ocultas en la vista "Red")
+map.on("load", () => {
+  map.addSource("ref-fact_tramos", { type: "geojson", data: FT, generateId: true });
+  map.addSource("ref-fact_conflictos", { type: "geojson", data: FC });
+  map.addSource("ref-fact_perfiles", { type: "geojson", data: FP });
+  const capa = o => map.addLayer({ ...o, layout: { visibility: "none", ...(o.layout || {}) } });
+  const linea = { "line-cap": "round", "line-join": "round" };
+  const texto = { "text-size": 10, "text-allow-overlap": true, "text-ignore-placement": true,
+    "text-font": ["Montserrat Medium", "Open Sans Bold", "Noto Sans Regular"] };
+  map.addSource("ref-emplaz", { type: "geojson",
+    data: { type: "FeatureCollection", features: DETALLE.flatMap(d => d.emplaz || []) } });
+  // emplazamiento: mismos colores que los tramos (línea más delgada) de factibilidad (otra geometría del mismo sistema)
+  capa({ id: "det-emplaz-casing", type: "line", source: "ref-emplaz", layout: linea,
+    paint: { "line-color": "#fff", "line-width": 5.5 } });
+  capa({ id: "det-emplaz", type: "line", source: "ref-emplaz", layout: linea,
+    paint: { "line-color": ["match", ["get", "factibilidad"], ...FACT.flat(), FACT_OTRO], "line-width": 3 } });
+  capa({ id: "det-hover", type: "line", source: "ref-fact_tramos", layout: linea,
+    paint: { "line-color": "#ffd60a", "line-width": 16, "line-opacity": 0.85, "line-blur": 1 } });
+  capa({ id: "det-casing", type: "line", source: "ref-fact_tramos", layout: linea,
+    paint: { "line-color": "#fff", "line-width": 8.5 } });
+  capa({ id: "det-tramos", type: "line", source: "ref-fact_tramos", layout: linea,
+    paint: { "line-color": ["match", ["get", "_fact"], ...FACT.flat(), FACT_OTRO], "line-width": 5 } });
+  capa({ id: "det-conf", type: "circle", source: "ref-fact_conflictos",
+    paint: { "circle-color": ROJO_CONF, "circle-radius": 9, "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+  capa({ id: "det-conf-n", type: "symbol", source: "ref-fact_conflictos",
+    layout: { ...texto, "text-field": ["to-string", ["get", "n"]] }, paint: { "text-color": "#fff" } });
+  capa({ id: "det-perf", type: "circle", source: "ref-fact_perfiles",
+    paint: { "circle-color": "#111", "circle-radius": 9.5, "circle-stroke-color": "#fff", "circle-stroke-width": 2 } });
+  capa({ id: "det-perf-n", type: "symbol", source: "ref-fact_perfiles",
+    layout: { ...texto, "text-field": ["coalesce", ["get", "num"], ["get", "name"]] }, paint: { "text-color": "#fff" } });
+  for (const id of ["det-tramos", "det-conf", "det-perf"]) {
+    map.on("mouseenter", id, () => { if (!window.EDICION?.capa) map.getCanvas().style.cursor = "pointer"; });
+    map.on("mouseleave", id, () => { if (!window.EDICION?.capa) map.getCanvas().style.cursor = ""; });
+  }
+  if (vista !== "red") aplicarVista(true);
+});
+aplicarVista(false);
+
+// ---------- Leyenda de categorías
+const TRAZO_SVG = { continuo: 'stroke-linecap="round"', guiones: 'stroke-dasharray="7 4"',
+  puntos: 'stroke-linecap="round" stroke-dasharray="0 8"' };
+// leyenda con glosario: cada categoría con su símbolo y, debajo, su definición
+document.getElementById("leyenda").innerHTML = D.tipos.map(t => `
+  <div class="ley"><svg width="34" height="10"><line x1="3" y1="5" x2="31" y2="5" stroke="${t.color}" stroke-width="5"
+    ${TRAZO_SVG[t.trazo] || TRAZO_SVG.continuo}/></svg><div><b>${t.etiqueta}</b>
+    ${t.definicion ? `<span class="def">${t.definicion}</span>` : ""}</div></div>`).join("");
+
+// ---------- Popups
+// Ciclovía seleccionada con clic: halo amarillo debajo y el resto de su capa atenuado, mientras la ventana esté abierta.
+// Se destaca la ciclovía completa: sistema (skey), existente (EJE_VIA), capas con `resaltar` (código del eje)
+// o, si no, el tramo clicado.
+let popResaltado = null;
+function resaltar(f, cref, pop) {
+  if (popResaltado) popResaltado.remove();   // apaga el resaltado anterior (puede ser de otra capa)
+  const id = f.layer.id, p = f.properties, fuente = f.source || map.getLayer(id)?.source;
+  if (map.getLayer(id)?.type !== "line" || id === "br" || !fuente) return;
+  const igual = k => p[k] != null && p[k] !== "" ? ["==", ["get", k], p[k]] : ["==", ["id"], f.id];
+  let capas, cond, debajo;
+  if (id === "sis-otros") [capas, cond, debajo] = [[id], igual("skey"), id];
+  else if (id.startsWith("sis")) [capas, cond, debajo] = [["sis-sel", "sis-alt", "sis-pto"], igual("skey"), "sis-casing"];
+  else if (id.startsWith("ex")) [capas, cond, debajo] = [[id], igual("EJE_VIA"), id === "ex-act" ? "ex-act-casing" : id];
+  else if (cref) [capas, cond, debajo] = [[id], cref.resaltar ? igual(cref.resaltar) : ["==", ["id"], f.id], id];
+  else return;
+  const halo = `halo-${fuente}`;
+  if (!map.getLayer(halo)) map.addLayer({ id: halo, type: "line", source: fuente,
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#ffd60a", "line-opacity": 0.75, "line-blur": 1 } });
+  const ancho = map.getPaintProperty(id, "line-width");
+  map.setPaintProperty(halo, "line-width", (typeof ancho === "number" ? ancho : 4) + 10);
+  map.setFilter(halo, ["all", ...(cref?.filtro ? [cref.filtro] : []), cond]);
+  map.setLayoutProperty(halo, "visibility", "visible");
+  map.moveLayer(halo, debajo);
+  const antes = capas.map(c => [c, map.getPaintProperty(c, "line-opacity")]);
+  for (const [c, op] of antes) {
+    const o = op ?? 1;
+    if (Array.isArray(o) && JSON.stringify(o).includes("zoom")) continue;
+    map.setPaintProperty(c, "line-opacity", ["case", cond, 1, typeof o === "number" ? o * 0.3 : 0.25]);
+  }
+  popResaltado = pop;
+  pop.on("close", () => {
+    if (popResaltado !== pop) return;
+    popResaltado = null;
+    map.setLayoutProperty(halo, "visibility", "none");
+    for (const [c, op] of antes) map.setPaintProperty(c, "line-opacity", op ?? null);
+  });
+}
+function popup(e) {
+  const capas = ["det-perf", "det-conf", "det-tramos", "det-emplaz", "sis-sel", "sis-alt", "sis-pto", "br", "ex-act", "sis-otros", ...CAPAS_CLIC, "ex-base"]
+    .filter(id => map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none");
+  const caja = [[e.point.x - 4, e.point.y - 4], [e.point.x + 4, e.point.y + 4]];
+  const f = map.queryRenderedFeatures(caja, { layers: capas })[0];
+  if (!f) { if (factSel) elegirFact(null); return; }   // clic en un lugar vacío: vuelve a mostrar todas las categorías
+  const p = f.properties;
+  let html;
+  const cref = refDeCapa(f.layer.id);
+  if (f.layer.id.startsWith("det-")) {
+    html = htmlDet(f.layer.id, p);
+  } else if (cref) {
+    const [titulo, filas] = cref.popup(p);
+    html = `<b>${tabla.esc(titulo)}</b>${tabla(filas)}`;
+  } else if (f.layer.id.startsWith("sis")) {
+    const cat = tipoEstilo[p.tipo]?.etiqueta || p.tipo;
+    html = `<b>${p.nombre && p.nombre !== "null" ? p.nombre : cat}</b>${tabla([["Sistema", p.sistema], ["Categoría", cat],
+      ["Definición", tipoEstilo[p.tipo]?.definicion], ["Largo", fmt(p.km, 2) + " km"]])}`;
+  } else if (f.layer.id === "br") {
+    html = `<b>Brecha de ${p.largo_m} m</b>${tabla([["Desde", p.desde], ["Hacia", p.hacia],
+      ["Conecta ciclovías hoy separadas", p.une_fragmentos ? "Sí" : "No (ya están conectadas por otro camino)"]])}`;
+  } else {
+    const h = minProp(p, "h"), d = minProp(p, "d");
+    html = `<b>${p.EJE_VIA || "Ciclovía existente"}</b>${tabla([
+      ["Comuna", p.COMUNA], ["Tramo", [p.INICIO, p.FIN].filter(Boolean).join(" → ")], ["Tipo", p.TIPO],
+      ["Operación", p.CARAC_FUNC], ["Emplazamiento", p.EMPLAZA_TE], ["Cartera", p.CARTERA], ["Largo", fmt(p.km, 2) + " km"],
+      ["Activación", h == null || h === "null" ? "no conectada al sistema" : h == 0 ? "parte del sistema" :
+        `${h} ${h == 1 ? "conexión (tributaria directa)" : "conexiones"} · ${fmt(d, 2)} km por la red`]])}`;
+  }
+  const rumbo = rumboCercano(e.point);
+  const trazo = trazadoCompleto(f, e.lngLat);
+  const pop = new maplibregl.Popup({ maxWidth: "320px" }).setLngLat(e.lngLat)
+    .setHTML(`<div class="pop">${html}<a href="#" class="svLink">🚶 Ver Street View aquí</a>
+      ${trazo ? `<br><a href="#" class="perfilLink">⛰ Ver perfil de elevación del tramo</a>` : ""}</div>`).addTo(map);
+  resaltar(f, cref, pop);
+  pop.getElement().querySelector(".svLink").onclick = ev => { ev.preventDefault(); pop.remove(); abrirSV(e.lngLat, rumbo); };
+  if (trazo) pop.getElement().querySelector(".perfilLink").onclick = ev => {
+    ev.preventDefault(); pop.remove();
+    setModoMedir("perfil");
+    medir.pts = trazo;
+    terminarMedida();
+  };
+}
+
+// ---------- Street View
+let modoSV = false, svMarker = null;
+class ControlSV {
+  onAdd() {
+    this.c = document.createElement("div");
+    this.c.className = "maplibregl-ctrl maplibregl-ctrl-group";
+    this.c.innerHTML = `<button class="ctl-sv" title="Street View: activa y haz clic en el mapa" aria-label="Street View"
+      aria-pressed="false"><svg width="18" height="18" viewBox="0 0 24 24" fill="#52514e"><circle cx="12" cy="4" r="2.6"/>
+      <path d="M8.5 8.5h7l-1 7h-1.6l-.6 6h-2.6l-.6-6H9.5z"/></svg></button>`;
+    this.c.querySelector("button").onclick = () => setModoSV(!modoSV);
+    return this.c;
+  }
+  onRemove() { this.c.remove(); }
+}
+map.addControl(new ControlSV(), "top-right");
+
+function setModoSV(on) {
+  if (on) setModoMedir(null);
+  modoSV = on;
+  document.querySelector(".ctl-sv").setAttribute("aria-pressed", on);
+  document.getElementById("map").classList.toggle("sv-modo", on);
+}
+
+function abrirSV(lngLat, rumbo) {
+  const lat = lngLat.lat.toFixed(6), lng = lngLat.lng.toFixed(6);
+  const h = rumbo == null ? 0 : Math.round(rumbo);
+  const urlGM = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${lat},${lng}` + (rumbo == null ? "" : `&heading=${h}`);
+  if (!GKEY) { window.open(urlGM, "_blank", "noopener"); return; }
+
+  document.getElementById("svFrame").src = `https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(GKEY)}` +
+    `&location=${lat},${lng}&heading=${h}&pitch=0&fov=90&language=es`;
+  document.getElementById("svLink").href = urlGM;
+  document.getElementById("svTitulo").textContent = `Street View · ${lat}, ${lng}`;
+  const sv = document.getElementById("sv");
+  if (sv.hidden) { sv.hidden = false; map.resize(); }
+
+  // marcador con la dirección de la vista
+  if (!svMarker) {
+    const el = document.createElement("div");
+    el.className = "sv-marker";
+    el.innerHTML = `<svg viewBox="0 0 28 28" width="28" height="28"><path d="M14 1 L20 12 L8 12 Z" fill="#fab219" stroke="#0b0b0b" stroke-width="1"/>
+      <circle cx="14" cy="14" r="5.5" fill="#fab219" stroke="#0b0b0b" stroke-width="1.5"/></svg>`;
+    svMarker = new maplibregl.Marker({ element: el, rotationAlignment: "map" });
+  }
+  svMarker.setLngLat(lngLat).setRotation(h).addTo(map);
+  map.easeTo({ center: lngLat, duration: 400 });
+}
+document.getElementById("svCerrar").onclick = () => {
+  document.getElementById("sv").hidden = true;
+  document.getElementById("svFrame").src = "about:blank";
+  if (svMarker) svMarker.remove();
+  map.resize();
+};
+
+// ---------- Medir distancia y área
+// Clic agrega vértices; clic sobre el último punto (o doble clic) termina; en área, también clic sobre el primero.
+// Retroceso borra el último vértice, Esc sale de la herramienta.
+const medir = { modo: null, pts: [], cursor: null, fin: false, perfil: null, perfilId: 0, marca: null };
+const ICO_MEDIR = {
+  linea: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2" stroke-linejoin="round">
+    <path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2" stroke-linecap="round"/></svg>`,
+  area: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2" stroke-linejoin="round">
+    <path d="M4 7 11 3l9 6-3 11H6z" fill="#2a78d6" fill-opacity=".18"/></svg>`,
+  perfil: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#333" stroke-width="2" stroke-linejoin="round">
+    <path d="M2 19 8 9l4 5 3-4 7 9z" fill="#2a78d6" fill-opacity=".18"/><path d="M2 21h20" stroke-linecap="round"/></svg>` };
+const MIN_PTS = { linea: 2, area: 3, perfil: 2 };
+class ControlMedir {
+  onAdd() {
+    this.c = document.createElement("div");
+    this.c.className = "maplibregl-ctrl maplibregl-ctrl-group";
+    this.c.innerHTML = `
+      <button class="ctl-medir" data-modo="linea" title="Medir distancia" aria-label="Medir distancia" aria-pressed="false">${ICO_MEDIR.linea}</button>
+      <button class="ctl-medir" data-modo="area" title="Medir área" aria-label="Medir área" aria-pressed="false">${ICO_MEDIR.area}</button>
+      <button class="ctl-medir" data-modo="perfil" title="Perfil de elevación y pendiente" aria-label="Perfil de elevación"
+        aria-pressed="false">${ICO_MEDIR.perfil}</button>`;
+    this.c.querySelectorAll("button").forEach(b => b.onclick = () =>
+      setModoMedir(medir.modo === b.dataset.modo ? null : b.dataset.modo));
+    return this.c;
+  }
+  onRemove() { this.c.remove(); }
+}
+map.addControl(new ControlMedir(), "top-right");
+class ControlMedirInfo {
+  onAdd() {
+    this.c = document.createElement("div");
+    this.c.className = "maplibregl-ctrl medir-info";
+    this.c.hidden = true;
+    this.c.innerHTML = `<div id="medirTxt"></div><div id="perfil"></div><div class="acc">
+      <button type="button" id="medirBorrar">Borrar</button><button type="button" id="medirSalir">Cerrar</button></div>`;
+    this.c.querySelector("#medirBorrar").onclick = () => {
+      Object.assign(medir, { pts: [], fin: false, cursor: null }); dibujarMedida(); };
+    this.c.querySelector("#medirSalir").onclick = () => setModoMedir(null);
+    return this.c;
+  }
+  onRemove() { this.c.remove(); }
+}
+map.addControl(new ControlMedirInfo(), "bottom-left");
+
+function setModoMedir(modo) {
+  if (modo && modoSV) setModoSV(false);
+  Object.assign(medir, { modo, pts: [], cursor: null, fin: false });
+  document.querySelectorAll(".ctl-medir").forEach(b => b.setAttribute("aria-pressed", b.dataset.modo === modo));
+  document.getElementById("map").classList.toggle("medir-modo", !!modo);
+  document.querySelector(".medir-info").hidden = !modo;
+  modo ? map.doubleClickZoom.disable() : map.doubleClickZoom.enable();
+  dibujarMedida();
+}
+
+function clicMedir(e) {
+  const cerca = (ll, px = 8) => { const p = map.project(ll); return Math.hypot(p.x - e.point.x, p.y - e.point.y) <= px; };
+  if (medir.fin) Object.assign(medir, { pts: [], fin: false, cursor: null });   // un clic tras terminar empieza una medición nueva
+  const n = medir.pts.length;
+  if (n >= MIN_PTS[medir.modo] && (cerca(medir.pts[n - 1]) || (medir.modo === "area" && cerca(medir.pts[0])))) return terminarMedida();
+  if (!(n && cerca(medir.pts[n - 1], 3))) medir.pts.push([e.lngLat.lng, e.lngLat.lat]);
+  dibujarMedida();
+}
+function terminarMedida() {
+  if (medir.fin) return;
+  medir.fin = true;
+  dibujarMedida();
+  if (medir.modo === "perfil") calcularPerfil();
+}
+map.on("mousemove", e => {
+  if (!medir.modo || medir.fin || !medir.pts.length) return;
+  medir.cursor = [e.lngLat.lng, e.lngLat.lat];
+  dibujarMedida();
+});
+map.on("dblclick", () => { if (medir.modo && medir.pts.length >= MIN_PTS[medir.modo]) terminarMedida(); });
+document.addEventListener("keydown", e => {
+  if (!medir.modo || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+  if (e.key === "Escape") setModoMedir(null);
+  else if (e.key === "Backspace" && !medir.fin && medir.pts.length) { medir.pts.pop(); dibujarMedida(); e.preventDefault(); }
+});
+
+// Geodesia: distancia haversine y área de polígono esférico (mismas fórmulas que Turf.js)
+const RAD = Math.PI / 180;
+function distM(a, b) {
+  const dLat = (b[1] - a[1]) * RAD, dLon = (b[0] - a[0]) * RAD;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * RAD) * Math.cos(b[1] * RAD) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371008.8 * Math.asin(Math.sqrt(h));
+}
+const largoM = pts => pts.slice(1).reduce((s, p, i) => s + distM(pts[i], p), 0);
+function areaM2(pts) {
+  let s = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    s += (b[0] - a[0]) * RAD * (2 + Math.sin(a[1] * RAD) + Math.sin(b[1] * RAD));
+  }
+  return Math.abs(s * 6378137 ** 2 / 2);
+}
+const fmtLargo = m => m < 1000 ? `${fmt(m, 0)} m` : `${fmt(m / 1000, 2)} km`;
+const fmtArea = m2 => m2 < 10000 ? `${fmt(m2, 0)} m²` :
+  m2 < 1e6 ? `${fmt(m2 / 1e4, 2)} ha` : `${fmt(m2 / 1e6, 2)} km² (${fmt(m2 / 1e4, 0)} ha)`;
+
+function dibujarMedida() {
+  const area = medir.modo === "area";
+  const pts = medir.fin || !medir.cursor ? medir.pts : [...medir.pts, medir.cursor];
+  const anillo = area && pts.length >= 3 ? [...pts, pts[0]] : pts;
+  const fs = medir.pts.map(c => ({ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: c } }));
+  if (anillo.length >= 2) fs.push({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: anillo } });
+  if (area && pts.length >= 3) fs.push({ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [anillo] } });
+  const datos = { type: "FeatureCollection", features: fs };
+  if (map.getSource("medida")) map.getSource("medida").setData(datos);
+  else if (map.isStyleLoaded()) {
+    map.addSource("medida", { type: "geojson", data: datos });
+    map.addLayer({ id: "medida-relleno", type: "fill", source: "medida", filter: ["==", ["geometry-type"], "Polygon"],
+      paint: { "fill-color": "#fab219", "fill-opacity": 0.2 } });
+    map.addLayer({ id: "medida-linea", type: "line", source: "medida", filter: ["==", ["geometry-type"], "LineString"],
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#0b0b0b", "line-width": 2.5, "line-dasharray": [2, 1.5] } });
+    map.addLayer({ id: "medida-pto", type: "circle", source: "medida", filter: ["==", ["geometry-type"], "Point"],
+      paint: { "circle-radius": 4.5, "circle-color": "#fab219", "circle-stroke-color": "#0b0b0b", "circle-stroke-width": 1.5 } });
+  }
+  const txt = document.getElementById("medirTxt");
+  if (!txt) return;
+  if (!(medir.modo === "perfil" && medir.fin)) limpiarPerfil();
+  if (!medir.pts.length) {
+    txt.innerHTML = area ? "Haz clic en el mapa para dibujar el polígono." :
+      medir.modo === "perfil" ? "Traza el recorrido con clics; al terminar se muestra su perfil de elevación." :
+      "Haz clic en el mapa para trazar la línea.";
+    return;
+  }
+  if (medir.modo === "perfil" && medir.fin) return;   // el texto lo pone el perfil
+  const ayuda = medir.fin ? "Clic en el mapa para una medición nueva." :
+    "Doble clic o clic en el último punto para terminar · Retroceso borra el último punto.";
+  txt.innerHTML = area
+    ? `<b>${pts.length >= 3 ? fmtArea(areaM2(pts)) : "—"}</b>Perímetro: ${fmtLargo(largoM(anillo))}<br>${ayuda}`
+    : `<b>${fmtLargo(largoM(pts))}</b>${ayuda}`;
+}
+
+// ---------- Perfil de elevación
+// Elevación: teselas Terrarium (AWS Open Data, modelo de terreno global ~30 m en Chile). alto = R·256 + G + B/256 − 32768
+const teselasDEM = new Map();
+function teselaDEM(z, x, y) {
+  const k = `${z}/${x}/${y}`;
+  if (!teselasDEM.has(k)) teselasDEM.set(k, new Promise((ok, mal) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      const c = document.createElement("canvas");
+      c.width = c.height = 256;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.drawImage(img, 0, 0);
+      ok(g.getImageData(0, 0, 256, 256).data);
+    };
+    img.onerror = () => { teselasDEM.delete(k); mal(new Error(`tesela ${k}`)); };
+    img.src = `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/${k}.png`;
+  }));
+  return teselasDEM.get(k);
+}
+// posición en píxeles "de mundo" (Web Mercator) para el zoom z
+function pxMundo([lng, lat], z) {
+  const n = 256 * 2 ** z, s = Math.sin(lat * RAD);
+  return [(lng + 180) / 360 * n, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * n];
+}
+async function elevaciones(coords, z) {
+  const pos = coords.map(c => pxMundo(c, z).map(v => v - 0.5));   // centro de píxel
+  const claves = new Set();
+  for (const [x, y] of pos) for (const dx of [0, 1]) for (const dy of [0, 1])
+    claves.add(`${Math.floor((Math.floor(x) + dx) / 256)}/${Math.floor((Math.floor(y) + dy) / 256)}`);
+  const tes = {};
+  await Promise.all([...claves].map(async k => { const [x, y] = k.split("/"); tes[k] = await teselaDEM(z, +x, +y); }));
+  const alto = (X, Y) => {
+    const d = tes[`${Math.floor(X / 256)}/${Math.floor(Y / 256)}`], i = ((Y & 255) * 256 + (X & 255)) * 4;
+    return d[i] * 256 + d[i + 1] + d[i + 2] / 256 - 32768;
+  };
+  return pos.map(([x, y]) => {   // interpolación bilineal
+    const X = Math.floor(x), Y = Math.floor(y), fx = x - X, fy = y - Y;
+    return (alto(X, Y) * (1 - fx) + alto(X + 1, Y) * fx) * (1 - fy) + (alto(X, Y + 1) * (1 - fx) + alto(X + 1, Y + 1) * fx) * fy;
+  });
+}
+// pendiente entre los puntos a ~±media metros de i (o el tramo [i, j] si se da j)
+function pendienteEn(p, i, media) {
+  let a = i, b = i;
+  while (a > 0 && p.d[i] - p.d[a] < media) a--;
+  while (b < p.d.length - 1 && p.d[b] - p.d[i] < media) b++;
+  return p.d[b] > p.d[a] ? (p.z[b] - p.z[a]) / (p.d[b] - p.d[a]) : 0;
+}
+
+async function calcularPerfil() {
+  const id = ++medir.perfilId, pts = medir.pts, L = largoM(pts);
+  document.getElementById("medirTxt").innerHTML = `<b>${fmtLargo(L)}</b>Calculando perfil de elevación…`;
+  // muestras equiespaciadas a lo largo del trazado
+  const paso = Math.max(L / 600, 8), d = [], c = [];
+  let acum = 0;
+  for (let s = 0; s < pts.length - 1; s++) {
+    const tramo = distM(pts[s], pts[s + 1]);
+    for (let t = s === 0 ? 0 : (paso - (acum % paso)) % paso; t < tramo; t += paso) {
+      const f = tramo ? t / tramo : 0;
+      d.push(acum + t);
+      c.push([pts[s][0] + (pts[s + 1][0] - pts[s][0]) * f, pts[s][1] + (pts[s + 1][1] - pts[s][1]) * f]);
+    }
+    acum += tramo;
+  }
+  d.push(L); c.push(pts[pts.length - 1]);
+  let bruto;
+  try { bruto = await elevaciones(c, L < 20000 ? 15 : L < 80000 ? 13 : 11); }
+  catch (err) {
+    if (id === medir.perfilId) document.getElementById("medirTxt").innerHTML =
+      `<b>${fmtLargo(L)}</b>No se pudo obtener la elevación (¿sin conexión a internet?).`;
+    return;
+  }
+  if (id !== medir.perfilId) return;   // el trazado cambió mientras se descargaba
+  // suavizado (media móvil de ±20 m) para no sumar el ruido del modelo de terreno como desnivel
+  const z = bruto.map((_, i) => {
+    let s = 0, n = 0;
+    for (let j = i; j >= 0 && d[i] - d[j] <= 20; j--) { s += bruto[j]; n++; }
+    for (let j = i + 1; j < d.length && d[j] - d[i] <= 20; j++) { s += bruto[j]; n++; }
+    return s / n;
+  });
+  const p = medir.perfil = { d, c, z };
+  p.pend = d.map((_, i) => pendienteEn(p, i, 25));   // pendiente local (tramos de ~50 m)
+  let sube = 0, baja = 0, maxSube = 0, maxBaja = 0, sobre5 = 0;
+  for (let i = 1; i < d.length; i++) {
+    const dz = z[i] - z[i - 1];
+    dz > 0 ? sube += dz : baja -= dz;
+    if (Math.abs(p.pend[i]) > 0.05) sobre5 += d[i] - d[i - 1];
+  }
+  // pendiente máxima sostenida en 100 m (en el sentido del trazado)
+  const ventana = Math.min(100, L);
+  for (let i = 0, j = 0; i < d.length; i++) {
+    while (j < d.length - 1 && d[j] - d[i] < ventana) j++;
+    if (d[j] - d[i] < ventana * 0.99) break;
+    const g = (z[j] - z[i]) / (d[j] - d[i]);
+    maxSube = Math.max(maxSube, g); maxBaja = Math.min(maxBaja, g);
+  }
+  const pct = g => `${g > 0 ? "+" : g < 0 ? "−" : ""}${fmt(Math.abs(g) * 100, 1)} %`;
+  document.getElementById("medirTxt").innerHTML = `<b>${fmtLargo(L)} · pendiente media ${pct((z.at(-1) - z[0]) / L)}</b>
+    <div class="perfil-datos">
+      <span>Cota inicio → fin</span><span>${fmt(z[0], 0)} → ${fmt(z.at(-1), 0)} m</span>
+      <span>Desnivel acumulado</span><span>+${fmt(sube, 0)} m / −${fmt(baja, 0)} m</span>
+      <span>Pend. máx. (${fmt(ventana, 0)} m)</span><span>subida ${pct(maxSube)} · bajada ${pct(maxBaja)}</span>
+      <span>Con pendiente &gt; 5 %</span><span>${fmtLargo(sobre5)} (${fmt(sobre5 / L * 100, 0)} %)</span>
+    </div>`;
+  graficarPerfil();
+}
+
+function graficarPerfil() {
+  const p = medir.perfil, caja = document.getElementById("perfil"), info = document.querySelector(".medir-info");
+  if (!p) return;
+  info.classList.add("ancho");
+  info.style.width = Math.min(640, map.getContainer().clientWidth - 20) + "px";
+  const W = info.clientWidth - 20, H = 150, m = { l: 42, r: 8, t: 8, b: 20 };
+  const L = p.d.at(-1);
+  // eje Y con al menos 20 m de rango, para no exagerar visualmente terrenos planos
+  let zMin = Math.min(...p.z), zMax = Math.max(...p.z);
+  if (zMax - zMin < 20) { const c = (zMax + zMin) / 2; zMin = c - 10; zMax = c + 10; }
+  const lindo = (rango, n) => { const b = 10 ** Math.floor(Math.log10(rango / n)); return [1, 2, 5, 10].map(k => k * b).find(k => rango / k <= n); };
+  const pasoZ = lindo(zMax - zMin, 4), pasoD = lindo(L, Math.max(2, Math.floor((W - m.l) / 90)));
+  zMin = Math.floor(zMin / pasoZ) * pasoZ; zMax = Math.ceil(zMax / pasoZ) * pasoZ;
+  const X = v => m.l + v / L * (W - m.l - m.r), Y = v => m.t + (zMax - v) / (zMax - zMin) * (H - m.t - m.b);
+  const linea = p.d.map((v, i) => `${i ? "L" : "M"}${X(v).toFixed(1)},${Y(p.z[i]).toFixed(1)}`).join("");
+  const tz = [], td = [];
+  for (let v = zMin; v <= zMax + 1e-9; v += pasoZ) tz.push(v);
+  for (let v = 0; v <= L + 1e-9; v += pasoD) td.push(v);
+  const etD = v => L < 2000 ? `${fmt(v, 0)} m` : `${fmt(v / 1000, pasoD < 1000 ? 1 : 0)} km`;
+  caja.innerHTML = `<svg width="${W}" height="${H}" role="img" aria-label="Perfil de elevación del trazado">
+    ${tz.map(v => `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/>
+      <text x="${m.l - 5}" y="${Y(v) + 3.5}" text-anchor="end">${fmt(v, 0)} m</text>`).join("")}
+    ${td.map(v => `<text x="${X(v)}" y="${H - 5}" text-anchor="${v === 0 ? "start" : "middle"}">${etD(v)}</text>`).join("")}
+    <path d="${linea}L${X(L)},${Y(zMin)}L${X(0)},${Y(zMin)}Z" class="area"/>
+    <path d="${linea}" class="linea"/>
+    <g class="cursor" visibility="hidden"><line y1="${m.t}" y2="${H - m.b}"/><circle r="4"/></g>
+    <rect x="${m.l}" y="0" width="${W - m.l - m.r}" height="${H}" fill="transparent"/>
+  </svg><div class="perfil-tip" hidden></div>`;
+  const svg = caja.querySelector("svg"), cur = svg.querySelector(".cursor"), tip = caja.querySelector(".perfil-tip");
+  svg.querySelector("rect").onpointermove = e => {
+    const r = svg.getBoundingClientRect(), dist = Math.max(0, Math.min(L, (e.clientX - r.left - m.l) / (W - m.l - m.r) * L));
+    let i = 0;
+    while (i < p.d.length - 1 && p.d[i + 1] <= dist) i++;
+    if (i < p.d.length - 1 && dist - p.d[i] > p.d[i + 1] - dist) i++;
+    const x = X(p.d[i]), y = Y(p.z[i]);
+    cur.setAttribute("visibility", "visible");
+    cur.querySelector("line").setAttribute("x1", x); cur.querySelector("line").setAttribute("x2", x);
+    cur.querySelector("circle").setAttribute("cx", x); cur.querySelector("circle").setAttribute("cy", y);
+    tip.hidden = false;
+    tip.innerHTML = `${fmtLargo(p.d[i])} · <b>${fmt(p.z[i], 0)} m</b> · pendiente ${p.pend[i] >= 0 ? "+" : "−"}${fmt(Math.abs(p.pend[i]) * 100, 1)} %`;
+    tip.style.left = Math.min(Math.max(x - tip.offsetWidth / 2, 0), W - tip.offsetWidth) + "px";
+    if (!medir.marca) {
+      const el = document.createElement("div");
+      el.className = "perfil-marca";
+      medir.marca = new maplibregl.Marker({ element: el });
+    }
+    medir.marca.setLngLat(p.c[i]).addTo(map);
+  };
+  svg.querySelector("rect").onpointerleave = () => {
+    cur.setAttribute("visibility", "hidden"); tip.hidden = true;
+    if (medir.marca) medir.marca.remove();
+  };
+}
+function limpiarPerfil() {
+  medir.perfil = null; medir.perfilId++;   // descarta un cálculo en curso
+  const caja = document.getElementById("perfil"), info = document.querySelector(".medir-info");
+  if (caja) caja.innerHTML = "";
+  if (info) { info.classList.remove("ancho"); info.style.width = ""; }
+  if (medir.marca) medir.marca.remove();
+}
+map.on("resize", () => { if (medir.perfil) graficarPerfil(); });
+
+// Geometría completa (sin recorte de teselas) de una línea clicada, para su perfil. En MultiLineString se unen
+// las partes que se tocan y se usa la cadena más cercana al clic. Devuelve null si no es una línea.
+function trazadoCompleto(f, lngLat) {
+  const datos = f.source === "ex" ? D.geo.existentes : f.source === "sis" ? D.geo.sistemas :
+    f.source.startsWith("ref-") ? REF[f.source.slice(4)] : null;   // puntos (y grupos) quedan fuera: no son líneas
+  const g = f.id != null && datos?.features?.[f.id]?.geometry;
+  if (!g) return null;
+  const partes = g.type === "LineString" ? [g.coordinates] : g.type === "MultiLineString" ? g.coordinates : [];
+  const cadenas = [];
+  for (const p of partes.filter(p => p.length >= 2)) {
+    const u = cadenas.at(-1);
+    if (u && distM(u.at(-1), p[0]) < 2) u.push(...p.slice(1));
+    else cadenas.push([...p]);
+  }
+  if (!cadenas.length) return null;
+  const clic = [lngLat.lng, lngLat.lat];
+  const dist = c => Math.min(...c.map(v => distM(v, clic)));
+  return cadenas.reduce((a, b) => dist(b) < dist(a) ? b : a);
+}
+
+// Rumbo (grados desde el norte) del tramo de ciclovía más cercano al punto clicado
+function rumboCercano(pt) {
+  const capas = ["sis-sel", "sis-alt", "sis-pto", "ex-act", "sis-otros", ...CAPAS_CLIC, "ex-base"]
+    .filter(id => map.getLayer(id) && map.getLayoutProperty(id, "visibility") !== "none");
+  const fs = map.queryRenderedFeatures([[pt.x - 12, pt.y - 12], [pt.x + 12, pt.y + 12]], { layers: capas });
+  let mejor = null;
+  for (const f of fs) {
+    const lineas = f.geometry.type === "LineString" ? [f.geometry.coordinates] :
+      f.geometry.type === "MultiLineString" ? f.geometry.coordinates : [];
+    for (const l of lineas) for (let i = 0; i < l.length - 1; i++) {
+      const a = map.project(l[i]), b = map.project(l[i + 1]);
+      const d = distSeg(pt, a, b);
+      if (!mejor || d < mejor.d) mejor = { d, a: l[i], b: l[i + 1] };
+    }
+  }
+  if (!mejor) return null;
+  const [lon1, lat1] = mejor.a.map(x => x * Math.PI / 180), [lon2, lat2] = mejor.b.map(x => x * Math.PI / 180);
+  const y = Math.sin(lon2 - lon1) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(lon2 - lon1);
+  return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+function distSeg(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy;
+  const t = L ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L)) : 0;
+  return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+}
+function tabla(filas) {
+  return "<table>" + filas.filter(r => r[1] != null && r[1] !== "" && r[1] !== "s_i" && r[1] !== "null")
+    .map(r => `<tr><td>${r[0]}</td><td>${tabla.esc(r[1])}</td></tr>`).join("") + "</table>";
+}
+tabla.esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+render(false);
+
+function bbox(fc) {
+  let b = [Infinity, Infinity, -Infinity, -Infinity];
+  const walk = c => typeof c[0] === "number" ? (b = [Math.min(b[0], c[0]), Math.min(b[1], c[1]), Math.max(b[2], c[0]), Math.max(b[3], c[1])]) : c.forEach(walk);
+  fc.features.forEach(f => f.geometry && walk(f.geometry.coordinates));
+  return [[b[0], b[1]], [b[2], b[3]]];
+}
+</script>
+<!-- edición de capas: sólo se activa con el servidor local (abrir_visor.bat -> servidor.py) -->
+<script src="editor.js"></script>
+<dialog id="dlgMetodo" aria-labelledby="tituloMetodo">
+  <div class="cabM"><h2 id="tituloMetodo">Metodología: identificación de actores clave y conflictos</h2>
+    <button type="button" id="cerrarMetodo" aria-label="Cerrar">Cerrar</button></div>
+  <div class="cuerpoM">
+    <p>Esta metodología orienta el levantamiento del contexto territorial de cada sistema priorizado para diseño.
+      Combina el <b>Mapeo de Actores Clave (MAC)</b>, la <b>matriz poder–interés</b> y el <b>modelo de prominencia</b>.
+      Los registros se llevan en la ficha de actores y conflictos (hojas Actores, Conflictos, Relaciones y Prensa).</p>
+    <p class="regla">Regla de datos: se registran solo organizaciones e instituciones, con canales institucionales.
+      No se guardan nombres, teléfonos ni correos de personas.</p>
+
+    <h3>1. Identificar</h3>
+    <p>Por cada eje y tramo del sistema se listan las organizaciones que deciden, aprueban, financian, operan,
+      se ven afectadas o usan el corredor. Fuentes:</p>
+    <ul>
+      <li>Conocimiento del equipo, visitas a terreno y reuniones.</li>
+      <li>Capas del visor: ferias libres, paraderos, siniestros y equipamientos cercanos.</li>
+      <li>Municipios: organizaciones comunitarias, concejo municipal y planes comunales.</li>
+      <li>Revisión de prensa: notas sobre el eje, la comuna o proyectos viales cercanos, registradas en la hoja Prensa con su enlace.</li>
+    </ul>
+
+    <h3>2. Caracterizar</h3>
+    <p>Cada actor se describe con: tipo de actor, ámbito (regional, comunal, corredor, barrial), rol frente al
+      proyecto, postura (a favor, condicionada, neutral, en contra, desconocida) y temas de interés o preocupación.</p>
+
+    <h3>3. Priorizar</h3>
+    <p><b>Matriz poder–interés</b> (Mendelow, 1991; Eden y Ackermann, 1998). Influencia = capacidad de aprobar,
+      frenar o cambiar el proyecto. Interés = cuánto le afecta o le importa.</p>
+    <table>
+      <tr><th></th><th>Interés medio o alto</th><th>Interés bajo</th></tr>
+      <tr><th>Influencia alta</th><td>Gestionar de cerca</td><td>Mantener satisfecho</td></tr>
+      <tr><th>Influencia media o baja</th><td>Mantener informado</td><td>Monitorear</td></tr>
+    </table>
+    <p><b>Modelo de prominencia</b> (Mitchell, Agle y Wood, 1997). Suma dos atributos a la influencia (poder):
+      <b>legitimidad</b> (mandato legal, representación territorial o afectación directa reconocida) y
+      <b>urgencia</b> (reclamo activo, plazo o movilización que exige respuesta pronta).</p>
+    <table>
+      <tr><th>Atributos presentes</th><th>Tipo de actor</th></tr>
+      <tr><td>Poder + legitimidad + urgencia</td><td>Definitivo: prioridad máxima</td></tr>
+      <tr><td>Poder + legitimidad</td><td>Dominante</td></tr>
+      <tr><td>Poder + urgencia</td><td>Peligroso</td></tr>
+      <tr><td>Legitimidad + urgencia</td><td>Dependiente: requiere aliados para incidir</td></tr>
+      <tr><td>Solo uno</td><td>Latente: dormido (poder), discrecional (legitimidad) o demandante (urgencia)</td></tr>
+    </table>
+    <p>En la ficha, poder se considera presente cuando la influencia es Alta. Cuadrante y prominencia se calculan solos.</p>
+
+    <h3>4. Relacionar</h3>
+    <p>Se registran los vínculos entre actores: alianza, coordinación formal, dependencia (financia, aprueba,
+      opera) o tensión. Esto permite ver coaliciones de apoyo u oposición en cada tramo.</p>
+
+    <h3>5. Vincular con conflictos</h3>
+    <p>Cada conflicto territorial se ubica en el mapa, se clasifica por categoría, gravedad, estado y etapa
+      afectada, y se asocia a los actores involucrados y a una medida o gestión propuesta.</p>
+
+    <h3>6. Actualizar</h3>
+    <p>La ficha se revisa en cada hito de diseño y después de reuniones o notas de prensa relevantes,
+      indicando siempre la fuente y la fecha del registro.</p>
+
+    <h3>Referencias</h3>
+    <ul class="ref">
+      <li>Tapella, E. (2007). <i>El mapeo de actores claves</i>. Universidad Nacional de Córdoba / Universidad de Bonn.</li>
+      <li>Mendelow, A. (1991). Stakeholder mapping. <i>Proceedings of the 2nd International Conference on Information Systems</i>.</li>
+      <li>Eden, C. y Ackermann, F. (1998). <i>Making Strategy: The Journey of Strategic Management</i>. Sage.</li>
+      <li>Mitchell, R., Agle, B. y Wood, D. (1997). Toward a theory of stakeholder identification and salience.
+        <i>Academy of Management Review</i>, 22(4), 853–886.</li>
+    </ul>
+  </div>
+</dialog>
+<script>
+{ const dlg = document.getElementById("dlgMetodo");
+  document.getElementById("abrirMetodo").onclick = () => dlg.showModal();
+  document.getElementById("cerrarMetodo").onclick = () => dlg.close();
+  dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+  if (location.hash === "#metodologia") dlg.showModal(); }
+</script>
+<script src="candado/candado.js"></script><!-- pide la clave y carga actores/actores.js y participacion/participacion.js -->
+</body>
+</html>
