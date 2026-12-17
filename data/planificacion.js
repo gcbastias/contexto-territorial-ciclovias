@@ -48,11 +48,11 @@ window.PLANIFICACION = {
    "piimep": "Vigente desde 2026",
    "piimep_decreto": "D. Ex. 852 (20-03-2026), periodo 2026-2036",
    "piimep_enlace": "https://www.diariooficial.interior.gob.cl/publicaciones/2026/04/07/44418/01/2788541.pdf",
-   "piimep_cartera": "No encontrada en línea",
+   "piimep_cartera": "No: el decreto lista 22 proyectos sin calles (incluye plan maestro de ciclovías)",
    "pladeco": "En actualización 2027-2032 (etapa IV: cartera)",
    "pladeco_enlace": "https://web.sanmiguel.cl/pladecosanmiguel/",
    "proximo": "Pedir cartera PIIMEP a SECPLA; participar en etapa IV del PLADECO para incluir la ciclovía",
-   "revisado": "2026-12-15"
+   "revisado": "2026-12-17"
   },
   {
    "comuna": "San Joaquín",
@@ -1322,6 +1322,24 @@ window.PLANIFICACION = {
    "fuente": "PLADECO Pirque 2020-2024, resumen ejecutivo p. 23 (página impresa)",
    "enlace": "https://www.pirque.cl/wp-content/uploads/2022/10/Anexo-1-Resumen-Ejecutivo-PLADECO-2020-2024.pdf",
    "verificacion": "Por verificar"
+  },
+  {
+   "id": "PC-NS-018",
+   "comuna": "San Miguel",
+   "sistema": "NS",
+   "instrumento": "PIIMEP",
+   "codigo": "N.º 7 (ID 2.1.2.1)",
+   "nombre": "Plan maestro de ciclovías comunal",
+   "tipo": "Plan o programa",
+   "calle": "Comunal (sin calles)",
+   "estado": "Cartera priorizada",
+   "prioridad": "Prioridad media · 2026-2036",
+   "relacion": "Complementa",
+   "segun_documento": "Plan maestro de ciclovías comunal",
+   "comentario": "Oportunidad para que el plan maestro incluya Gran Avenida / San Diego",
+   "fuente": "Decreto PIIMEP San Miguel 2026-2036, Diario Oficial 07-04-2026",
+   "enlace": "https://www.diariooficial.interior.gob.cl/publicaciones/2026/04/07/44418/01/2788541.pdf",
+   "verificacion": "Por verificar"
   }
  ],
  "matriz": [
@@ -1380,15 +1398,15 @@ window.PLANIFICACION = {
    "comuna": "San Miguel",
    "sistemas": "NS",
    "piimep_vigente": "Sí",
-   "piimep_ciclovias": "Sin información",
+   "piimep_ciclovias": "Sí",
    "piimep_eje": "Sin información",
    "pladeco_vigente": "Parcial",
    "pladeco_lineamiento": "Sin información",
    "pladeco_eje": "Sin información",
    "alineamiento": "Sin información suficiente",
-   "lectura": "PIIMEP 2026-2036 vigente sin cartera en línea. PLADECO 2027-2032 en elaboración, en etapa de cartera de iniciativas.",
-   "gestion": "Participar en la etapa IV del PLADECO para incluir el eje Gran Avenida / San Diego; pedir cartera PIIMEP.",
-   "lectura_piimep": "PIIMEP 2026-2036 vigente, sin cartera en línea.",
+   "lectura": "PIIMEP 2026-2036 vigente (22 proyectos) con un «Plan maestro de ciclovías comunal» de prioridad media, sin calles nombradas. PLADECO 2027-2032 en elaboración, en etapa de cartera.",
+   "gestion": "Proponer a SECPLA que el plan maestro de ciclovías incluya Gran Avenida / San Diego, y participar en la etapa IV del PLADECO.",
+   "lectura_piimep": "PIIMEP 2026-2036 vigente (D. Ex. 852, D.O. 07-04-2026). Cartera de 22 proyectos: N.º 7 «Plan maestro de ciclovías comunal» (prioridad media, ID 2.1.2.1), zonas 30 y pavimentación de aceras, sin calles nombradas.",
    "lectura_pladeco": "PLADECO 2027-2032 en elaboración, en etapa de cartera de iniciativas."
   },
   {

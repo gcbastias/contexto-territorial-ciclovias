@@ -14,6 +14,7 @@
     if (window.PLANIFICACION) await cargar("planificacion/planificacion.js");
     await cargar("etapas/sin_factibilidad.js");   // etapas 3 a 5 sin colores ni datos de factibilidad
     await cargar("dashboard/dashboard.js");       // etapas 3 a 5 como panel de análisis, con el mapa chico al costado
+    await cargar("etapas/pestana_contexto.js");   // pestaña «Contexto territorial» que abre las etapas 3 a 5
   })();
   const cargarEtapas = async () => {
     await publicas;
