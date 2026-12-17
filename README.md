@@ -190,6 +190,8 @@ restricción de sitio, y no subirla a GitHub.
 
 ## Etapa 3: planificación comunal (PIIMEP y PLADECO)
 
+Cobertura al 17-12-2026: las 25 comunas que cruza algún sistema del visor. En modo Región Metropolitana el mapa pinta todas las comunas revisadas.
+
 El botón **3 Planificación comunal** (va antes de actores clave: es la revisión de escritorio que prepara el mapeo) muestra, para el sistema abierto, el estado del PIIMEP y del PLADECO de cada
 comuna que cruza (color de la comuna) y las iniciativas de esos instrumentos que tocan sus tramos, con su relación
 con la ciclovía: coincide, complementa o compite.
