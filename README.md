@@ -4,7 +4,7 @@
 > Es una copia del visor [GobiernodeSantiago/sistemas-red-ciclovias](https://github.com/GobiernodeSantiago/sistemas-red-ciclovias)
 > más las etapas de planificación comunal, actores clave y conflictos, y participación. Los datos de actores y
 > participación (posturas, prominencia, relaciones, aportes de talleres) sólo se publican **cifrados**: ver
-> «Publicación con clave (etapas 3 a 5)». Nunca subir `data/actores.js`, `data/participacion.js`, `data/planificacion.js` ni la planilla de planificación.
+> «Publicación con clave (etapas 4 y 5)». Nunca subir `data/actores.js`, `data/participacion.js` ni la planilla de planificación.
 
 ## Abrir el visor interno
 
@@ -200,14 +200,14 @@ con la ciclovía: coincide, complementa o compite.
 Cada iniciativa se ubica con «Eje del sistema (visor)» (todos los tramos de ese eje) o con «Desde/Hasta tramo»
 (mismo formato que la ficha de actores). Sin ubicación, aparece solo en la lista del panel.
 
-## Publicación con clave (etapas 3 a 5)
+## Publicación con clave (etapas 4 y 5)
 
-El visor se puede publicar en GitHub Pages. La factibilidad queda abierta. Las etapas 3 (planificación comunal), 4 (actores clave y
-conflictos) y 5 (participación) piden la clave del equipo.
+El visor se puede publicar en GitHub Pages. La factibilidad y la etapa 3 (Análisis Planificación Comunal) quedan abiertas:
+`data/planificacion.js` se publica sin cifrar. Las etapas 4 (actores clave y conflictos) y 5 (participación) piden la clave del equipo.
 
 - Lo único que se publica de esas etapas es `data/cifrado.js`: los datos cifrados con AES-GCM de 256 bits
   (llave derivada de la clave con PBKDF2-SHA256, 600.000 iteraciones). El navegador los descifra con la clave.
-- `data/planificacion.js`, `planificacion/planificacion_comunal.xlsx`, `data/actores.js` y `data/participacion.js` (sin cifrar) **no se suben** (están en `.gitignore`). Sólo existen en el
+- `planificacion/planificacion_comunal.xlsx`, `data/actores.js` y `data/participacion.js` (sin cifrar) **no se suben** (están en `.gitignore`). Sólo existen en el
   computador de quien procesa la ficha o registra talleres. Si existen, el visor local abre las etapas sin pedir clave.
 - Es una clave compartida: si se filtra, hay que elegir otra y volver a cifrar. Quien guardó una copia antigua de
   `data/cifrado.js` podría seguir intentando adivinar la clave anterior, así que usa una clave larga (4 palabras o más).
@@ -216,11 +216,11 @@ conflictos) y 5 (participación) piden la clave del equipo.
 ### Flujo para actualizar los datos publicados
 
 1. Planificación: actualizar `C:\Plan_Maestro\Visor_capas\planificacion\planificacion_comunal.xlsx` y ejecutar
-   `python procesamiento/procesar_planificacion.py`. Actores: actualizar la ficha (`C:\Plan_Maestro\Visor_capas\actores\...`) y ejecutar `python procesamiento/procesar_actores.py`.
+   `python procesamiento/procesar_planificacion.py` (se sube `data/planificacion.js` tal cual, sin cifrar). Actores: actualizar la ficha (`C:\Plan_Maestro\Visor_capas\actores\...`) y ejecutar `python procesamiento/procesar_actores.py`.
    Los aportes de talleres se guardan solos en `data/participacion.js` al usar `abrir_visor.bat`.
 2. Doble clic en `cifrar_datos.bat` (o `python procesamiento/cifrar_datos.py`) e ingresar la clave del equipo.
    La primera vez: `pip install cryptography`.
-3. En GitHub Desktop, revisar que el cambio sea sólo `data/cifrado.js` (nunca `data/actores.js`), Commit y Push.
+3. En GitHub Desktop, revisar que el cambio sea sólo `data/cifrado.js` y/o `data/planificacion.js` (nunca `data/actores.js`), Commit y Push.
 
 ## Dashboard de las etapas 3 a 5
 
